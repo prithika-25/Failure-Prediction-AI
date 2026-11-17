@@ -10,6 +10,7 @@ from schemas import ProjectCreate, StartupCreate
 
 from gemini_service import generate_market_analysis
 
+from routers import swot
 
 Base.metadata.create_all(bind=engine)
 
@@ -19,6 +20,8 @@ app = FastAPI(
     description="Milestone 1 - Data Collection and Market Intelligence",
     version="1.0.0"
 )
+
+app.include_router(swot.router)
 
 
 @app.get("/")
