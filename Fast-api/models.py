@@ -61,6 +61,8 @@ class MarketAnalysis(Base):
 
     industry_trends = Column(JSON)
 
+    sources = Column(JSON)
+
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now()
