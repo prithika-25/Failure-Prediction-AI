@@ -109,12 +109,3 @@ class SwotAnalysis(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class Recommendation(Base):
-    __tablename__ = "recommendations"
-
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id"))
-    recommendation_text = Column(Text)
-    expected_benefit = Column(Text)
-    priority = Column(String(20))
-    created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -10,7 +10,7 @@ from schemas import ProjectCreate, StartupCreate
 
 from gemini_service import generate_market_analysis
 
-from routers import swot, recommendations, report
+from routers import swot, report
 
 Base.metadata.create_all(bind=engine)
 
@@ -22,7 +22,6 @@ app = FastAPI(
 )
 
 app.include_router(swot.router)
-app.include_router(recommendations.router)
 app.include_router(report.router)
 
 @app.get("/")
