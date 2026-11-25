@@ -109,6 +109,18 @@ class SwotAnalysis(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class RiskAssessment(Base):
+    __tablename__ = "risk_assessments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    risk_category = Column(String(30), nullable=False)
+    risk_score = Column(Integer, nullable=False)
+    risk_description = Column(Text, nullable=False)
+    priority_level = Column(String(20), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class SuccessPrediction(Base):
     __tablename__ = "success_predictions"
 
