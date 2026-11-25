@@ -8,13 +8,17 @@ from swot_service import generate_swot
 router = APIRouter(tags=["SWOT"])
 
 
-@router.post("/projects/{project_id}/swot")
-def create_swot(project_id: int, db: Session = Depends(get_db)):
-
-    project = db.query(Project).filter(Project.id == project_id).first()
-
+def require_project(db: Session, project_id: int) -> Project:
+    project = db.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+@router.post("/projects/{project_id}/swot", status_code=201)
+def create_swot(project_id: int, db: Session = Depends(get_db)):
+
+    project = require_project(db, project_id)
 
     # Use the latest market analysis if one exists (SWOT also works without it)
     market = (
@@ -41,15 +45,22 @@ def create_swot(project_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(record)
 
-    return {
-        "message": "SWOT analysis completed",
-        "project_id": project_id,
-        "swot": swot,
-    }
+    return record
 
 
 @router.get("/projects/{project_id}/swot")
-def get_swot(project_id: int, db: Session = Depends(get_db)):
+def get_latest_swot(project_id: int, db: Session = Depends(get_db)):
 
-    return db.query(SwotAnalysis).filter(SwotAnalysis.project_id == project_id).all()
-    
+    require_project(db, project_id)
+
+    result = (
+        db.query(SwotAnalysis)
+        .filter(SwotAnalysis.project_id == project_id)
+        .order_by(SwotAnalysis.created_at.desc(), SwotAnalysis.id.desc())
+        .first()
+    )
+
+    if not result:
+        raise HTTPException(status_code=404, detail="No SWOT analysis found")
+
+    return result

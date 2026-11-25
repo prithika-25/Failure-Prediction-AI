@@ -109,3 +109,24 @@ class SwotAnalysis(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class SuccessPrediction(Base):
+    __tablename__ = "success_predictions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"))
+    overall_risk_score = Column(Integer)
+    risk_level = Column(String(20))
+    success_probability = Column(Integer)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class FeasibilityAssessment(Base):
+    __tablename__ = "feasibility_assessments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"))
+    success_prediction_id = Column(Integer, ForeignKey("success_predictions.id"))
+    feasibility_score = Column(Float)
+    feasibility_level = Column(String(20))
+    explanation = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
