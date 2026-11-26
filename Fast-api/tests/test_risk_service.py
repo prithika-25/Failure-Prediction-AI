@@ -1,10 +1,17 @@
 import json
+import os
 import unittest
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from risk_service import (
+    DEFAULT_OPENROUTER_MODEL,
+    OPENROUTER_CHAT_COMPLETIONS_URL,
     RISK_CATEGORIES,
     RiskAnalysisError,
     _risk_band,
+    generate_risk_assessment,
     _validate_risk_response,
     summarize_risk_assessment,
 )
@@ -67,6 +74,45 @@ class RiskServiceTests(unittest.TestCase):
         categories[0]["score"] = 101
         with self.assertRaises(RiskAnalysisError):
             summarize_risk_assessment(categories)
+
+    def test_generate_risk_assessment_uses_openrouter_chat_completions(self):
+        project = SimpleNamespace(
+            project_name="Example",
+            project_type="Startup",
+            industry="Technology",
+            business_model="Subscription",
+            target_market="Small businesses",
+            budget=10000,
+            description="A test project",
+            objectives="Validate the concept",
+            competitors="Example competitor",
+        )
+        content = json.dumps({"risks": valid_categories([10, 20, 30, 40, 50])})
+        response_body = json.dumps({
+            "choices": [{"message": {"content": content}}],
+        }).encode("utf-8")
+        fake_response = BytesIO(response_body)
+        fake_response.__enter__ = lambda self: self
+        fake_response.__exit__ = lambda self, exc_type, exc, traceback: False
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}, clear=False), patch(
+            "risk_service.urlopen", return_value=fake_response
+        ) as mocked_urlopen:
+            result = generate_risk_assessment(project)
+
+        request = mocked_urlopen.call_args.args[0]
+        request_payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(request.full_url, OPENROUTER_CHAT_COMPLETIONS_URL)
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
+        self.assertEqual(request_payload["model"], DEFAULT_OPENROUTER_MODEL)
+        self.assertEqual(request_payload["temperature"], 0.1)
+        self.assertEqual(result["overall_risk_score"], 30)
+
+    def test_generate_risk_assessment_requires_openrouter_key(self):
+        project = SimpleNamespace()
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}, clear=False):
+            with self.assertRaisesRegex(RiskAnalysisError, "OPENROUTER_API_KEY"):
+                generate_risk_assessment(project)
 
 
 if __name__ == "__main__":
