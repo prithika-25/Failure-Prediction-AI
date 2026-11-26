@@ -37,7 +37,34 @@ def summarize_risk_assessment(category_results):
     Success probability is a simple demo estimate: 100 minus overall risk.
     It is not a calibrated forecast or a trained prediction model.
     """
-    ordered = {item["category"]: item for item in category_results}
+    if not isinstance(category_results, list):
+        raise RiskAnalysisError("Risk results must be a list.")
+
+    ordered = {}
+    for item in category_results:
+        if not isinstance(item, dict):
+            raise RiskAnalysisError("Each risk entry must be a JSON object.")
+
+        category = item.get("category")
+        if category not in RISK_CATEGORIES:
+            raise RiskAnalysisError(f"Unexpected risk category: {category!r}.")
+        if category in ordered:
+            raise RiskAnalysisError(f"Duplicate risk category: {category}.")
+
+        score = item.get("score")
+        if isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 100:
+            raise RiskAnalysisError(f"Score for {category} must be an integer from 0 to 100.")
+
+        description = item.get("description")
+        if not isinstance(description, str) or not description.strip():
+            raise RiskAnalysisError(f"Description for {category} must be a non-empty string.")
+
+        ordered[category] = {
+            "category": category,
+            "score": score,
+            "description": description.strip(),
+        }
+
     if set(ordered) != set(RISK_CATEGORIES):
         raise RiskAnalysisError("Risk results must contain each of the five required categories exactly once.")
 
