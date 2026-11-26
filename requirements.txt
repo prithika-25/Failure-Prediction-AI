@@ -1,0 +1,4 @@
+-r Fast-api/requirements.txt
+streamlit
+pandas
+requests

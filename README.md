@@ -1,32 +1,52 @@
-# Machine-Learning-System
-Failure Prediction AI – Startup &amp; Project Risk Analyzer
+# Failure Prediction AI - Startup and Project Risk Analyzer
 
-## Run locally (Windows)
+This repository contains the Streamlit frontend and FastAPI backend. The backend stores project data in SQLite by default for local development.
 
-The backend uses SQLite by default, so a PostgreSQL server is not required for
-local development.
+## Run locally on Windows
+
+From the repository root, create an environment and install backend plus frontend dependencies:
 
 ```powershell
-cd Fast-api
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
+./.venv/Scripts/Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-uvicorn main:app --reload
+Copy-Item Fast-api/.env.example Fast-api/.env
 ```
 
-Open `http://127.0.0.1:8000/docs` to explore the API. The SQLite database is
-created automatically as `Fast-api/risk_engine.db`. Each developer has their
-own local database; use a shared PostgreSQL database for shared team data.
+Add your Gemini and OpenRouter API keys to `Fast-api/.env`. Keep that file private and do not commit it.
 
-Market analysis and live risk scoring require their respective API keys in
-`Fast-api/.env`; the server itself can start without them.
+In Terminal 1, start the backend:
 
-## Risk assessment provider
+```powershell
+./.venv/Scripts/Activate.ps1
+cd Fast-api
+python -m uvicorn main:app --reload
+```
 
-The risk assessment endpoint uses OpenRouter. Set `OPENROUTER_API_KEY` and
-`OPENROUTER_MODEL` in `Fast-api/.env` (for example, `openai/gpt-4o-mini`) to
-enable live risk scoring. Keep the key private and do not commit `.env`.
-Risk scoring sends project and latest market-analysis details to the configured
-OpenRouter model. Without a key, risk scoring is unavailable; local unit tests
-use mocked responses and do not make network requests.
+In Terminal 2, from the repository root, start the frontend:
+
+```powershell
+./.venv/Scripts/Activate.ps1
+streamlit run app.py
+```
+
+Open the Streamlit URL shown in the terminal, usually `http://localhost:8501`. The frontend uses `http://localhost:8000` for the API by default. Set `API_URL` if the backend runs elsewhere. FastAPI docs are at `http://localhost:8000/docs`.
+
+## Project workflow
+
+1. Submit a startup or project from **New submission**.
+2. In **Risk Assessment**, select the project and generate market analysis, risk assessment, and SWOT.
+3. Generate feasibility after risk assessment has been saved. The feasibility endpoint derives its score from that risk assessment.
+
+Market analysis and SWOT require `GEMINI_API_KEY`. Risk scoring requires `OPENROUTER_API_KEY` and optionally `OPENROUTER_MODEL`. Missing keys are shown as API errors; the frontend does not substitute mock results.
+
+The risk service calculates success probability as 100 minus the overall risk score. This is a demo estimate, not a calibrated forecast or trained prediction model. Feasibility is a rule-based screening indicator, not a complete feasibility study.
+
+## API routes used by the frontend
+
+- `POST /projects` and `GET /projects`
+- `POST /projects/{project_id}/market-analysis`
+- `GET /projects/{project_id}/report`
+- `POST` and `GET /projects/{project_id}/swot`
+- `POST` and `GET /projects/{project_id}/risk-assessment`
+- `POST` and `GET /projects/{project_id}/feasibility`
