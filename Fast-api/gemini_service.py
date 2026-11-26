@@ -6,12 +6,16 @@ from google import genai
 
 load_dotenv()
 
-client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
+
+def get_gemini_client():
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is not configured.")
+    return genai.Client(api_key=api_key)
 
 
 def generate_market_analysis(project):
+    client = get_gemini_client()
 
     prompt = f"""
     You are an expert market research analyst.

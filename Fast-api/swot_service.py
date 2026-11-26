@@ -1,13 +1,14 @@
 import json
 import os
 
-from gemini_service import client
+from gemini_service import get_gemini_client
 
 SWOT_KEYS = ["strengths", "weaknesses", "opportunities", "threats"]
 
 
 def generate_swot(project, market):
     """Ask Gemini for a SWOT analysis using the project and its market analysis."""
+    client = get_gemini_client()
 
     if market:
         market_context = json.dumps({
