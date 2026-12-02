@@ -109,7 +109,7 @@ def generate_market_analysis(project):
     response = client.models.generate_content(
         model=os.getenv(
             "GEMINI_MODEL",
-            "gemini-3.8-flash"
+            "gemini-3.5-flash-lite"
         ),
         contents=prompt,
         config={

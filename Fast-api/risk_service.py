@@ -1,10 +1,7 @@
 import json
 import os
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
-
 from dotenv import load_dotenv
-
+from google import genai
 load_dotenv()
 
 RISK_CATEGORIES = (
@@ -25,8 +22,7 @@ class RiskAnalysisError(ValueError):
     """Raised when AI risk analysis cannot produce a valid assessment."""
 
 
-OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_OPENROUTER_MODEL = "openai/gpt-4o-mini"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 def _risk_band(score):
@@ -217,69 +213,37 @@ integer score from 0 to 100 and one concise evidence-based description:
 
 
 def generate_risk_assessment(project, market=None):
-    """Generate validated category scores through OpenRouter and summarize them."""
-    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    """Generate validated category scores through the Gemini API and summarize them."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RiskAnalysisError(
-            "Set OPENROUTER_API_KEY in Fast-api/.env to generate a risk assessment."
+            "Set GEMINI_API_KEY in Fast-api/.env to generate a risk assessment."
         )
 
-    model = os.getenv("OPENROUTER_MODEL", DEFAULT_OPENROUTER_MODEL).strip()
+    model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
     if not model:
-        raise RiskAnalysisError("Set OPENROUTER_MODEL to a valid OpenRouter model ID.")
+        raise RiskAnalysisError("Set GEMINI_MODEL to a valid Gemini model name.")
 
-    request_body = json.dumps({
-        "model": model,
-        "temperature": 0.1,
-        "max_tokens": 1200,
-        "messages": [
-            {
-                "role": "system",
-                "content": (
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=model,
+            contents=_build_prompt(project, market),
+            config={
+                "system_instruction": (
                     "Assess project risks consistently using the supplied rubric. "
                     "Return only the JSON object requested by the user."
                 ),
+                "temperature": 0.1,
+                "response_mime_type": "application/json",
             },
-            {
-                "role": "user",
-                "content": _build_prompt(project, market),
-            },
-        ],
-    }).encode("utf-8")
-    request = Request(
-        OPENROUTER_CHAT_COMPLETIONS_URL,
-        data=request_body,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/vangapallysaiushasri/Machine-Learning-System",
-            "X-Title": "Failure Prediction AI",
-        },
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=60) as response:
-            response_payload = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        try:
-            error_payload = json.loads(exc.read().decode("utf-8"))
-            error_message = error_payload.get("error", {}).get("message", str(exc))
-        except (json.JSONDecodeError, AttributeError, UnicodeDecodeError):
-            error_message = str(exc)
-        raise RiskAnalysisError(
-            f"OpenRouter risk assessment failed (HTTP {exc.code}): {error_message}"
-        ) from exc
-    except (URLError, TimeoutError, OSError) as exc:
-        raise RiskAnalysisError(f"Could not reach OpenRouter: {exc}") from exc
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise RiskAnalysisError("OpenRouter returned an invalid JSON response.") from exc
+        )
+        content = response.text
+    except Exception as exc:
+        raise RiskAnalysisError(f"Gemini risk assessment failed: {exc}") from exc
 
-    try:
-        content = response_payload["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise RiskAnalysisError("OpenRouter response did not contain a completion.") from exc
-    if not isinstance(content, str):
-        raise RiskAnalysisError("OpenRouter returned an unexpected completion format.")
+    if not isinstance(content, str) or not content.strip():
+        raise RiskAnalysisError("Gemini returned an empty or unexpected response.")
 
     categories = _validate_risk_response(content)
     return summarize_risk_assessment(categories)
