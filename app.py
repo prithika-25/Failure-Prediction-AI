@@ -1,0 +1,379 @@
+"""Streamlit frontend for the FastAPI Failure Prediction AI backend."""
+import json
+import os
+
+import pandas as pd
+import requests
+import streamlit as st
+
+
+API_URL = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
+
+st.set_page_config(page_title="Failure Prediction AI", page_icon="📡", layout="wide")
+st.markdown("""
+<style>
+  .stApp { background: #f5f7fb; }
+  [data-testid="stHeader"] { background: rgba(245,247,251,.92); }
+  .block-container { max-width: 1440px; padding-top: 1.6rem; padding-bottom: 3rem; }
+  h1, h2, h3 { color: #14213d; letter-spacing: -.025em; }
+  [data-testid="stMetric"] { background: #fff; border: 1px solid #e7ebf3; padding: 18px 20px; border-radius: 16px; box-shadow: 0 4px 16px rgba(28,44,78,.045); }
+  div.stButton > button, div.stDownloadButton > button { border-radius: 10px; font-weight: 600; }
+  [data-testid="stDataFrame"] { border: 1px solid #e7ebf3; border-radius: 12px; overflow: hidden; }
+  [data-testid="stForm"] { background: white; border: 1px solid #e7ebf3; border-radius: 16px; padding: 22px; }
+</style>
+""", unsafe_allow_html=True)
+
+
+def api(method, path, **kwargs):
+    """Call the backend and show a useful message for API/network errors."""
+    show_errors = kwargs.pop("show_errors", True)
+    allow_404 = kwargs.pop("allow_404", False)
+    try:
+        response = requests.request(method, f"{API_URL}{path}", timeout=kwargs.pop("timeout", 30), **kwargs)
+        st.session_state["last_api_status"] = response.status_code
+        st.session_state["last_api_detail"] = None
+        if response.status_code >= 400:
+            try:
+                detail = response.json().get("detail", response.text)
+            except (ValueError, AttributeError):
+                detail = response.text
+            st.session_state["last_api_detail"] = detail
+            if response.status_code == 404 and allow_404:
+                return None
+            if show_errors:
+                st.error(f"API error {response.status_code}: {detail}")
+            return None
+        if response.status_code == 204 or not response.content:
+            return True
+        return response.json()
+    except requests.exceptions.RequestException as exc:
+        st.session_state["last_api_status"] = None
+        if show_errors:
+            st.error(f"Cannot reach the backend at {API_URL}. Start the FastAPI server and try again. ({exc})")
+        return None
+
+
+def as_list(value):
+    """Normalize JSON fields that may arrive as either lists or JSON strings."""
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+            return decoded if isinstance(decoded, list) else [decoded]
+        except json.JSONDecodeError:
+            return [value]
+    return value if isinstance(value, list) else [value]
+
+
+def show_items(items, label):
+    items = as_list(items)
+    if not items:
+        st.caption(f"No {label.lower()} available.")
+        return
+    for item in items:
+        if isinstance(item, dict):
+            heading = item.get("name") or item.get("trend") or item.get("opportunity") or item.get("challenge") or item.get("recommendation_text")
+            if heading:
+                st.markdown(f"**{heading}**")
+            details = {k.replace("_", " ").title(): v for k, v in item.items() if k not in {"name", "trend", "opportunity", "challenge", "recommendation_text"} and v not in (None, "")}
+            for key, value in details.items():
+                if key == "Source Urls" and isinstance(value, list):
+                    value = ", ".join(str(url) for url in value)
+                st.markdown(f"- **{key}:** {value}")
+        else:
+            st.markdown(f"- {item}")
+
+
+def get_saved_risk(project_id):
+    """Risk is optional until the user generates the first assessment."""
+    return api("GET", f"/projects/{project_id}/risk-assessment", allow_404=True)
+
+
+def get_saved_feasibility(project_id):
+    """Feasibility is optional until a risk assessment has been generated."""
+    return api("GET", f"/projects/{project_id}/feasibility", allow_404=True)
+
+
+def show_market_analysis(market):
+    st.markdown("### Market and competitor analysis")
+    if not market:
+        st.info("Market analysis has not been generated yet.")
+        return
+
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Market overview**")
+        st.write(market.get("market_overview") or "Not available")
+        st.markdown("**Target customers**")
+        st.write(market.get("target_customers") or "Not available")
+        st.markdown("**Opportunities**")
+        show_items(market.get("market_opportunities"), "opportunities")
+        st.markdown("**Challenges**")
+        show_items(market.get("market_challenges"), "challenges")
+    with right:
+        st.markdown("**Competitors**")
+        competitors = as_list(market.get("competitors"))
+        if not competitors:
+            st.caption("No competitor information available.")
+        for competitor in competitors:
+            if not isinstance(competitor, dict):
+                st.write(competitor)
+                continue
+            st.markdown(f"#### {competitor.get('name', 'Competitor')}")
+            website = competitor.get("website")
+            if website and str(website).lower().startswith(("https://", "http://")):
+                st.markdown(f"[Website]({website})")
+            elif website:
+                st.caption(f"Website: {website}")
+            if competitor.get("product"):
+                st.write(competitor["product"])
+            for key, value in competitor.items():
+                if key in {"name", "website", "product"} or value in (None, "", []):
+                    continue
+                label = key.replace("_", " ").title()
+                if isinstance(value, list):
+                    st.markdown(f"**{label}:**")
+                    show_items(value, label)
+                else:
+                    st.markdown(f"- **{label}:** {value}")
+        st.markdown("**Industry trends**")
+        show_items(market.get("industry_trends"), "industry trends")
+    with st.expander("Sources and evidence"):
+        show_items(market.get("sources"), "sources")
+
+
+def show_recommendations(recommendations):
+    if recommendations is None:
+        return
+    st.markdown("### Recommendations")
+    if not recommendations:
+        st.info("Recommendations have not been generated yet.")
+        return
+    for item in recommendations:
+        st.markdown(f"**{item.get('priority', 'Priority not set')}: {item.get('recommendation_text', 'Recommendation')}**")
+        if item.get("expected_benefit"):
+            st.write(item["expected_benefit"])
+
+
+def show_assessment(risk, swot, feasibility, report):
+    project = (report or {}).get("project") or {}
+    st.subheader(f"📡 {project.get('project_name', 'Project assessment')}")
+    risk_col, swot_col, feasibility_col = st.columns(3)
+
+    with risk_col:
+        st.markdown("### Risk Score")
+        if risk is None:
+            st.info("Not generated yet")
+        else:
+            score = risk.get("overall_risk_score")
+            if score is not None:
+                st.metric(f"Overall risk · {risk.get('risk_level', 'Unrated')}", f"{score}/100")
+                st.progress(max(0, min(100, score)) / 100)
+            probability = risk.get("success_probability")
+            if probability is not None:
+                st.markdown(f"**Success estimate · {risk.get('success_label', '')}**")
+                st.progress(max(0, min(100, probability)) / 100)
+                st.caption(f"{probability}%")
+                st.caption("This estimate is a linear mapping from the risk score, not a calibrated failure-prediction probability.")
+            st.markdown("**Key risk factors**")
+            factors = risk.get("key_risk_factors") or []
+            if not factors:
+                st.caption("No key risk factors returned.")
+            for factor in factors:
+                st.markdown(f"**{factor.get('category', 'Risk')} · {factor.get('score', '—')}/100 · {factor.get('priority_level', '')}**")
+                st.write(factor.get("description", ""))
+            if risk.get("risk_categories"):
+                with st.expander("All risk categories"):
+                    for category in risk["risk_categories"]:
+                        st.markdown(f"**{category.get('category', 'Risk')} · {category.get('score', '—')}/100**")
+                        st.write(category.get("description", ""))
+            if risk.get("disclaimer"):
+                st.caption(risk["disclaimer"])
+
+    with swot_col:
+        st.markdown("### SWOT Analysis")
+        if swot is None:
+            st.info("Not generated yet")
+        else:
+            quadrants = [
+                ("Strengths", "strengths", "#e9f7ef"), ("Weaknesses", "weaknesses", "#fdecec"),
+                ("Opportunities", "opportunities", "#eaf3ff"), ("Threats", "threats", "#fff2e5"),
+            ]
+            for title, key, color in quadrants:
+                st.markdown(f"<div style='background:{color};padding:10px 12px;border-radius:10px;margin:8px 0'><b>{title}</b></div>", unsafe_allow_html=True)
+                items = as_list(swot.get(key))
+                if items:
+                    for item in items:
+                        st.markdown(f"- {item}")
+                else:
+                    st.caption("No items returned.")
+
+    with feasibility_col:
+        st.markdown("### Project Feasibility")
+        if feasibility is None:
+            st.info("Not generated yet")
+        else:
+            score = feasibility.get("feasibility_score")
+            if score is not None:
+                label = feasibility.get("feasibility_level", feasibility.get("feasibility_label", "Unrated"))
+                st.metric(f"Feasibility · {label}", f"{score}%")
+                st.progress(max(0, min(100, score)) / 100)
+            if feasibility.get("explanation"):
+                st.write(feasibility["explanation"])
+            for label, key in [
+                ("Team capability", "team_capability"),
+                ("Competitive advantage", "competitive_advantage"),
+                ("Resource availability", "resource_availability"),
+                ("Financial sustainability", "financial_sustainability"),
+            ]:
+                value = (feasibility.get("metrics") or {}).get(key)
+                if value is not None:
+                    st.caption(f"{label}: {value}%")
+                    st.progress(max(0, min(100, value)) / 100)
+
+    st.markdown("---")
+    show_market_analysis((report or {}).get("market_analysis"))
+    show_recommendations((report or {}).get("recommendations"))
+    combined_report = {
+        "project": project,
+        "market_analysis": (report or {}).get("market_analysis"),
+        "recommendations": (report or {}).get("recommendations"),
+        "swot": swot,
+        "risk_assessment": risk,
+        "feasibility": feasibility,
+    }
+    download = json.dumps(combined_report, indent=2, ensure_ascii=False, default=str)
+    st.download_button("⬇ Download project report (JSON)", download, f"project_report_{project.get('id', 'assessment')}.json", mime="application/json")
+
+
+def open_project(project_id):
+    st.session_state["selected_project_id"] = project_id
+
+
+st.markdown("# 📡 Failure Prediction AI")
+st.markdown("### Startup & Project Risk Analyzer")
+st.caption("PROJECT SUBMISSION  /  MARKET INTELLIGENCE  /  SWOT  /  RISK  /  FEASIBILITY")
+
+rows = api("GET", "/projects") or []
+dashboard, submission, history, risk_assessment = st.tabs(["📊 Dashboard", "📝 New submission", "🗂️ Project history", "🧭 Risk Assessment"])
+
+with dashboard:
+    st.subheader("Workspace overview")
+    st.caption("Projects saved by the FastAPI backend.")
+    total_budget = sum(float(project.get("budget") or 0) for project in rows)
+    industries = {project.get("industry") for project in rows if project.get("industry")}
+    a, b, c = st.columns(3)
+    a.metric("Projects submitted", len(rows))
+    b.metric("Industries explored", len(industries))
+    c.metric("Combined budgets", f"${total_budget:,.0f}")
+    if rows:
+        st.markdown("#### Recent projects")
+        frame = pd.DataFrame(rows)
+        columns = [col for col in ["id", "project_name", "project_type", "industry", "target_market", "budget"] if col in frame.columns]
+        st.dataframe(frame[columns].rename(columns={"id": "ID", "project_name": "Project", "project_type": "Type", "industry": "Industry", "target_market": "Target market", "budget": "Budget (USD)"}), use_container_width=True, hide_index=True)
+    else:
+        st.info("No projects yet. Open **New submission** to analyze your first idea.")
+
+with submission:
+    with st.form("project_submission"):
+        st.markdown("#### Project details")
+        a, b = st.columns(2)
+        project_name = a.text_input("Startup / project name *")
+        project_type = b.selectbox("Project type *", ["Startup", "New product", "Existing business", "Research project", "Other"])
+        c, d = st.columns(2)
+        industry = c.text_input("Industry / sector *", placeholder="e.g. Healthcare, FinTech")
+        business_model = d.selectbox("Business model", ["Not specified", "SaaS", "Marketplace", "Freemium", "Subscription", "Service", "Hardware", "Advertising", "Other"])
+        target_market = st.text_input("Target market", placeholder="e.g. SMBs in India")
+        budget = st.number_input("Budget (USD)", min_value=0.0, value=50000.0, step=5000.0)
+        description = st.text_area("Project description *", height=120)
+        objectives = st.text_area("Objectives *", height=90)
+        competitors = st.text_area("Known competitors (optional)", height=80)
+        project_payload = {
+            "project_name": project_name.strip(),
+            "project_type": project_type,
+            "industry": industry.strip(),
+            "business_model": None if business_model == "Not specified" else business_model,
+            "target_market": target_market.strip() or None,
+            "budget": budget,
+            "description": description.strip(),
+            "objectives": objectives.strip(),
+            "competitors": competitors.strip() or None,
+        }
+        submission_fingerprint = json.dumps(project_payload, sort_keys=True)
+        already_submitted = st.session_state.get("last_project_submission") == submission_fingerprint
+        submitted = st.form_submit_button("Project already saved" if already_submitted else "Save project", type="primary", disabled=already_submitted)
+
+    if submitted:
+        missing = [label for label, value in [("project name", project_name), ("industry", industry), ("description", description), ("objectives", objectives)] if not value.strip()]
+        if missing:
+            st.warning("Please fill in: " + ", ".join(missing))
+        else:
+            existing = next((
+                item for item in rows
+                if all(item.get(key) == value for key, value in project_payload.items())
+            ), None)
+            if existing:
+                project_id = existing.get("id")
+                st.session_state["last_project_submission"] = submission_fingerprint
+                st.session_state["selected_project_id"] = project_id
+                st.info(f"This exact project already exists as ID {project_id}; opening it instead of creating a duplicate.")
+                st.rerun()
+            else:
+                result = api("POST", "/projects", json=project_payload)
+                if result and result.get("project_id"):
+                    project_id = result["project_id"]
+                    st.session_state["last_project_submission"] = submission_fingerprint
+                    st.session_state["selected_project_id"] = project_id
+                    if result.get("already_exists"):
+                        st.info(f"This exact submission already exists as project {project_id}; opening it instead of creating a duplicate.")
+                    else:
+                        st.success(f"Project saved with ID {project_id}.")
+                    st.rerun()
+
+with history:
+    if not rows:
+        st.info("Nothing submitted yet.")
+    else:
+        frame = pd.DataFrame(rows)
+        columns = [col for col in ["id", "project_name", "project_type", "industry", "target_market", "budget"] if col in frame.columns]
+        st.dataframe(frame[columns].rename(columns={"id": "ID", "project_name": "Project", "project_type": "Type", "industry": "Industry", "target_market": "Target market", "budget": "Budget (USD)"}), use_container_width=True, hide_index=True)
+
+with risk_assessment:
+    st.subheader("Risk Assessment")
+    st.caption("Risk assessment requires OPENROUTER_API_KEY. Market analysis and SWOT require GEMINI_API_KEY. Feasibility is calculated from the saved risk assessment.")
+    choices = {project.get("id"): project for project in rows if project.get("id") is not None}
+    if not choices:
+        st.info("Submit a project first to assess its risk and feasibility.")
+    else:
+        project_ids = list(choices)
+        current_id = st.session_state.get("selected_project_id")
+        default_index = project_ids.index(current_id) if current_id in choices else 0
+        project_id = st.selectbox("Choose a project", project_ids, index=default_index, format_func=lambda pid: f"#{pid} · {choices[pid].get('project_name', 'Project')}")
+        open_project(project_id)
+        risk = get_saved_risk(project_id)
+        col1, col2, col3, col4 = st.columns(4)
+        if col1.button("Generate Market Analysis", use_container_width=True):
+            result = api("POST", f"/projects/{project_id}/market-analysis", timeout=120)
+            if result:
+                st.success("Market and competitor analysis generated.")
+        if col2.button("Generate Risk Assessment", use_container_width=True):
+            result = api("POST", f"/projects/{project_id}/risk-assessment", timeout=120)
+            if result:
+                st.success("Risk assessment generated.")
+        if col3.button("Generate SWOT", use_container_width=True):
+            result = api("POST", f"/projects/{project_id}/swot", timeout=120)
+            if result:
+                st.success("SWOT analysis generated.")
+        if col4.button("Generate Feasibility", use_container_width=True, disabled=risk is None):
+            result = api("POST", f"/projects/{project_id}/feasibility", timeout=120)
+            if result:
+                st.success("Feasibility assessment generated.")
+        risk = get_saved_risk(project_id)
+        if risk is None:
+            st.caption("Generate a risk assessment before feasibility; the backend derives feasibility from its saved risk score.")
+        risk = get_saved_risk(project_id)
+        feasibility = get_saved_feasibility(project_id)
+        report = api("GET", f"/projects/{project_id}/report")
+        if report:
+            show_assessment(risk, report.get("swot"), feasibility, report)
