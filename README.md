@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Failure Prediction AI - Startup and Project Risk Analyzer
 
 This repository contains the Streamlit frontend and FastAPI backend. The backend stores project data in SQLite by default for local development.
@@ -50,3 +51,29 @@ The risk service calculates success probability as 100 minus the overall risk sc
 - `POST` and `GET /projects/{project_id}/swot`
 - `POST` and `GET /projects/{project_id}/risk-assessment`
 - `POST` and `GET /projects/{project_id}/feasibility`
+=======
+# Machine-Learning-System
+Failure Prediction AI - Startup & Project Risk Analyzer
+
+## Market and competitor analysis
+
+The backend generates market intelligence for an existing project with:
+
+```text
+POST /projects/{project_id}/market-analysis
+GET  /projects/{project_id}/market-analysis
+```
+
+Each generated analysis stores:
+
+- market overview and target customers;
+- opportunities, challenges, and industry trends as structured items;
+- competitor profiles with product, website, target segments, pricing, strengths,
+  weaknesses, and differentiators;
+- evidence labels (`verified`, `estimate`, or `assumption`) and traceable source
+  names and URLs.
+
+The endpoint rejects invalid or incomplete model output before it is persisted.
+The `DATABASE_URL` configuration must point to a PostgreSQL database before
+starting the FastAPI application.
+>>>>>>> origin/feature/market-competitor-analysis

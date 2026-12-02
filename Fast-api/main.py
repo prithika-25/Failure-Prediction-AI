@@ -107,7 +107,9 @@ def analyse_market(
 
         competitors=analysis["competitors"],
 
-        industry_trends=analysis["industry_trends"]
+        industry_trends=analysis["industry_trends"],
+
+        sources=analysis["sources"]
 
     )
 
