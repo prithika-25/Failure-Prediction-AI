@@ -41,7 +41,7 @@ Open the Streamlit URL shown in the terminal, usually `http://localhost:8501`. T
 5. Use **Research, math and code agents** to research the project, evaluate supplied calculations, and statically review a code sample. Their latest result is saved with the project and appears again after refresh.
 6. Generate risk mitigation after risk scoring. The endpoint selects high-priority risks, asks Gemini for mitigation strategies, and stores the strategies for the project.
 
-Market analysis, SWOT, strategic recommendations, and risk mitigation require `GEMINI_API_KEY`. Risk scoring requires `OPENROUTER_API_KEY`. LangChain agents use OpenRouter when configured, otherwise they can use Gemini through its OpenAI-compatible endpoint. Financial planning supports either configured provider. The research, math, and code agents are sequenced with LangGraph. Missing keys are reported by the API; the frontend does not substitute mock results.
+Market analysis, SWOT, strategic recommendations, and risk mitigation use `GEMINI_API_KEY`. Risk scoring uses Gemini by default and switches to OpenRouter when `OPENROUTER_API_KEY` is configured. Financial planning and the LangChain agents also support either provider; agents prefer OpenRouter when configured and otherwise use Gemini through its OpenAI-compatible endpoint. The research, math, and code agents are sequenced with LangGraph. Missing keys are reported by the API; the frontend does not substitute mock results.
 
 The risk service calculates success probability as 100 minus the overall risk score. This is a demo estimate, not a calibrated forecast or trained prediction model. Feasibility is a rule-based screening indicator, not a complete feasibility study.
 
