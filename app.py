@@ -53,6 +53,12 @@ def api(method, path, **kwargs):
         return None
 
 
+def finish_analysis_action(project_id, message):
+    """Show a success notice after the saved result has been reloaded."""
+    st.session_state[f"analysis_notice_{project_id}"] = message
+    st.rerun()
+
+
 def as_list(value):
     """Normalize JSON fields that may arrive as either lists or JSON strings."""
     if value is None or value == "":
@@ -389,47 +395,96 @@ with risk_assessment:
         default_index = project_ids.index(current_id) if current_id in choices else 0
         project_id = st.selectbox("Choose a project", project_ids, index=default_index, format_func=lambda pid: f"#{pid} · {choices[pid].get('project_name', 'Project')}")
         open_project(project_id)
+        notice = st.session_state.pop(f"analysis_notice_{project_id}", None)
+        if notice:
+            st.success(notice)
         risk = get_saved_risk(project_id)
-        col1, col2, col3, col4 = st.columns(4)
-        if col1.button("Generate Market Analysis", use_container_width=True):
-            result = api("POST", f"/projects/{project_id}/market-analysis", timeout=120)
-            if result:
-                st.success("Market and competitor analysis generated.")
-        if col2.button("Generate Risk Assessment", use_container_width=True):
-            result = api("POST", f"/projects/{project_id}/risk-assessment", timeout=120)
-            if result:
-                st.success("Risk assessment generated.")
-        if col3.button("Generate SWOT", use_container_width=True):
-            result = api("POST", f"/projects/{project_id}/swot", timeout=120)
-            if result:
-                st.success("SWOT analysis generated.")
-        if col4.button("Generate Feasibility", use_container_width=True, disabled=risk is None):
-            result = api("POST", f"/projects/{project_id}/feasibility", timeout=120)
-            if result:
-                st.success("Feasibility assessment generated.")
-        strategy_col, finance_col, expansion_col, mitigation_col = st.columns(4)
-        if strategy_col.button("Generate Strategic Recommendations", use_container_width=True, help="Generate recommendations from the saved SWOT analysis"):
-            result = api("POST", f"/projects/{project_id}/recommendations", timeout=120, show_errors=False)
-            if result:
-                st.success("Strategic recommendations generated.")
-            else:
-                st.warning("Could not generate recommendations. Confirm that the recommendations backend is integrated and a SWOT analysis has been generated.")
-        if finance_col.button("Generate Financial Plan", use_container_width=True):
-            result = api("POST", f"/projects/{project_id}/financial-plan", timeout=120, show_errors=False)
-            if result:
-                st.session_state[f"financial_plan_{project_id}"] = result
-                st.success("Financial planning results generated.")
-            else:
-                st.warning("Financial planning is not available from the connected backend yet.")
-        expansion_col.caption("Expansion and growth suggestions are included in the financial plan.")
-        if mitigation_col.button("Generate Risk Mitigation", use_container_width=True):
-            result = api("POST", f"/projects/{project_id}/mitigation", timeout=120)
-            if result:
-                st.success("Mitigation strategies generated and saved.")
-        if st.button("Generate Improvement Roadmap", use_container_width=True):
-            result = api("POST", f"/projects/{project_id}/roadmap", timeout=180)
-            if result:
-                st.success("Improvement roadmap generated and saved.")
+        st.markdown("### Project analyses")
+        st.caption("Run each analysis separately. Generated results are saved to the selected project.")
+        analysis_cols = st.columns(2)
+        with analysis_cols[0]:
+            st.markdown("**Market analysis**")
+            st.caption("Review customers, competitors, opportunities, and challenges.")
+            if st.button("Generate Market Analysis", use_container_width=True, key=f"market_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/market-analysis", timeout=120)
+                if result:
+                    finish_analysis_action(project_id, "Market and competitor analysis generated.")
+        with analysis_cols[1]:
+            st.markdown("**Risk assessment**")
+            st.caption("Score the main project risks and estimate success.")
+            if st.button("Generate Risk Assessment", use_container_width=True, key=f"risk_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/risk-assessment", timeout=120)
+                if result:
+                    finish_analysis_action(project_id, "Risk assessment generated.")
+        analysis_cols = st.columns(2)
+        with analysis_cols[0]:
+            st.markdown("**SWOT analysis**")
+            st.caption("Summarize strengths, weaknesses, opportunities, and threats.")
+            if st.button("Generate SWOT", use_container_width=True, key=f"swot_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/swot", timeout=120)
+                if result:
+                    finish_analysis_action(project_id, "SWOT analysis generated.")
+        with analysis_cols[1]:
+            st.markdown("**Feasibility**")
+            st.caption("Calculated from the latest saved risk assessment.")
+            if st.button("Generate Feasibility", use_container_width=True, disabled=risk is None, key=f"feasibility_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/feasibility", timeout=120)
+                if result:
+                    finish_analysis_action(project_id, "Feasibility assessment generated.")
+
+        st.markdown("### Planning and risk actions")
+        planning_cols = st.columns(3)
+        with planning_cols[0]:
+            st.markdown("**Strategic recommendations**")
+            st.caption("Turn SWOT findings into suggested next steps.")
+            if st.button("Generate Strategic Recommendations", use_container_width=True, key=f"recommendations_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/recommendations", timeout=120, show_errors=False)
+                if result:
+                    finish_analysis_action(project_id, "Strategic recommendations generated.")
+                else:
+                    st.warning("Could not generate recommendations. Check that SWOT is available and the AI provider is responding.")
+        with planning_cols[1]:
+            st.markdown("**Financial plan**")
+            st.caption("Includes budget, strategy, expansion, and growth suggestions.")
+            if st.button("Generate Financial Plan", use_container_width=True, key=f"financial_plan_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/financial-plan", timeout=120, show_errors=False)
+                if result:
+                    st.session_state[f"financial_plan_{project_id}"] = result
+                    finish_analysis_action(project_id, "Financial plan generated.")
+                else:
+                    st.warning("Could not generate the financial plan. Check the AI provider and try again.")
+        with planning_cols[2]:
+            st.markdown("**Risk mitigation**")
+            st.caption("Create actions for high-priority risks.")
+            if st.button("Generate Risk Mitigation", use_container_width=True, key=f"mitigation_{project_id}"):
+                result = api("POST", f"/projects/{project_id}/mitigation", timeout=120)
+                if result:
+                    finish_analysis_action(project_id, "Mitigation strategies generated and saved.")
+
+        roadmap_state = api("GET", f"/projects/{project_id}/report", show_errors=False) or {}
+        roadmap_checks = [
+            ("Risk assessment", bool(roadmap_state.get("risk_assessment"))),
+            ("SWOT", bool(roadmap_state.get("swot"))),
+            ("Feasibility", bool(roadmap_state.get("feasibility"))),
+            ("Mitigation", bool(roadmap_state.get("mitigations"))),
+        ]
+        roadmap_ready = all(ready for _, ready in roadmap_checks)
+        with st.container(border=True):
+            st.markdown("### Improvement roadmap")
+            st.caption("Build a phased action plan from the saved risk, SWOT, feasibility, and mitigation results.")
+            roadmap_cols = st.columns(4)
+            for col, (label, ready) in zip(roadmap_cols, roadmap_checks):
+                col.markdown(f"{'✅' if ready else '⬜'} **{label}**")
+                col.caption("Ready" if ready else "Generate this first")
+            if st.button(
+                "Generate Improvement Roadmap",
+                use_container_width=True,
+                disabled=not roadmap_ready,
+                key=f"roadmap_{project_id}",
+            ):
+                result = api("POST", f"/projects/{project_id}/roadmap", timeout=180)
+                if result:
+                    finish_analysis_action(project_id, "Improvement roadmap generated and saved.")
         with st.expander("Research, math and code agents"):
             st.caption("The agents research public sources, check the calculations, and statically review the code sample. Code is not executed.")
             with st.form(f"agent_analysis_form_{project_id}"):
