@@ -135,6 +135,15 @@ class RiskMitigation(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class ProjectAgentAnalysis(Base):
+    __tablename__ = "project_agent_analyses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    analysis = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class FinancialPlan(Base):
     __tablename__ = "financial_plans"
 

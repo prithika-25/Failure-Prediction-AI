@@ -379,7 +379,7 @@ with history:
 
 with risk_assessment:
     st.subheader("Risk Assessment")
-    st.caption("Risk assessment and LangChain agents require OPENROUTER_API_KEY. Market analysis, SWOT, and strategic recommendations require GEMINI_API_KEY. Financial planning supports either provider. Feasibility is calculated from the saved risk assessment.")
+    st.caption("Market analysis, SWOT, recommendations, risk scoring, financial planning, mitigation, and the LangChain agents use GEMINI_API_KEY. When OPENROUTER_API_KEY is set, risk scoring, financial planning, and the agents use OpenRouter instead. Feasibility is calculated from the saved risk assessment.")
     choices = {project.get("id"): project for project in rows if project.get("id") is not None}
     if not choices:
         st.info("Submit a project first to assess its risk and feasibility.")
@@ -460,7 +460,9 @@ with risk_assessment:
                     if result:
                         st.session_state[f"agent_analysis_{project_id}"] = result
                         st.success("Project agents completed their analysis.")
-            agent_result = st.session_state.get(f"agent_analysis_{project_id}")
+            agent_result = st.session_state.get(f"agent_analysis_{project_id}") or api(
+                "GET", f"/projects/{project_id}/agent-analysis", allow_404=True, show_errors=False
+            )
             if agent_result:
                 st.markdown("**Research agent**")
                 st.write(agent_result.get("research", "No research result returned."))
@@ -480,7 +482,10 @@ with risk_assessment:
         feasibility = get_saved_feasibility(project_id)
         report = api("GET", f"/projects/{project_id}/report")
         if report:
-            report["agent_analysis"] = st.session_state.get(f"agent_analysis_{project_id}")
+            report["agent_analysis"] = (
+                st.session_state.get(f"agent_analysis_{project_id}")
+                or api("GET", f"/projects/{project_id}/agent-analysis", allow_404=True, show_errors=False)
+            )
             saved_recommendations = api("GET", f"/projects/{project_id}/recommendations", allow_404=True)
             report["recommendations"] = report.get("recommendations") or saved_recommendations or []
             report["financial_plan"] = (

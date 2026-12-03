@@ -8,7 +8,7 @@ from agent_service import (
     run_project_agents,
 )
 from database import get_db
-from models import MarketAnalysis, Project, RiskAssessment, SuccessPrediction
+from models import MarketAnalysis, Project, ProjectAgentAnalysis, RiskAssessment, SuccessPrediction
 from risk_service import RISK_CATEGORIES, summarize_risk_assessment
 from schemas import AgentAnalysisRequest
 
@@ -95,4 +95,28 @@ def analyze_project_with_agents(
     except AgentAnalysisError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    return {"project_id": project_id, **result}
+    record = ProjectAgentAnalysis(project_id=project_id, analysis=result)
+    try:
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not save agent analysis.") from exc
+    return {"analysis_id": record.id, "project_id": project_id, **result}
+
+
+@router.get("/projects/{project_id}/agent-analysis")
+def get_latest_agent_analysis(project_id: int, db: Session = Depends(get_db)):
+    project = db.query(Project.id).filter(Project.id == project_id).first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    record = (
+        db.query(ProjectAgentAnalysis)
+        .filter(ProjectAgentAnalysis.project_id == project_id)
+        .order_by(ProjectAgentAnalysis.created_at.desc(), ProjectAgentAnalysis.id.desc())
+        .first()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="No agent analysis found")
+    return {"analysis_id": record.id, "project_id": project_id, **record.analysis}
