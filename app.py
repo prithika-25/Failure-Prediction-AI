@@ -300,7 +300,13 @@ for project in rows:
         seen_projects.add(fingerprint)
         unique_rows.append(project)
 rows = unique_rows
-dashboard, submission, history, risk_assessment = st.tabs(["📊 Dashboard", "📝 New submission", "🗂️ Project history", "🧭 Risk Assessment"])
+dashboard, submission, history, risk_assessment, analysis_pages = st.tabs([
+    "📊 Dashboard",
+    "📝 New submission",
+    "🗂️ Project history",
+    "🧭 Risk Assessment",
+    "📑 Analysis Pages",
+])
 
 with dashboard:
     st.subheader("Workspace overview")
@@ -608,3 +614,167 @@ with risk_assessment:
                     "No roadmap is available yet. Generate risk, SWOT, feasibility, "
                     "and mitigation results first, then generate the roadmap."
                 )
+
+
+with analysis_pages:
+    st.subheader("Saved Analysis Pages")
+    st.caption("Choose a page to focus on one part of the selected project's report.")
+    choices = {project.get("id"): project for project in rows if project.get("id") is not None}
+    if not choices:
+        st.info("Submit a project first to view its analysis pages.")
+    else:
+        project_ids = list(choices)
+        default_id = st.session_state.get("selected_project_id")
+        default_index = project_ids.index(default_id) if default_id in choices else 0
+        project_id = st.selectbox(
+            "Choose a project",
+            project_ids,
+            index=default_index,
+            format_func=lambda pid: f"#{pid} · {choices[pid].get('project_name', 'Project')}",
+            key="analysis_pages_project_id",
+        )
+        page_names = [
+            "Overview",
+            "Market",
+            "Risk & feasibility",
+            "SWOT",
+            "Recommendations",
+            "Financial plan",
+            "Mitigation",
+            "Roadmap",
+            "Agents",
+        ]
+        page_key = f"analysis_page_{project_id}"
+        selected_page = st.session_state.get(page_key, "Overview")
+        for start in range(0, len(page_names), 5):
+            page_row = page_names[start:start + 5]
+            nav_cols = st.columns(len(page_row))
+            for col, page_name in zip(nav_cols, page_row):
+                if col.button(
+                    page_name,
+                    key=f"analysis_nav_{project_id}_{page_name}",
+                    type="primary" if selected_page == page_name else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state[page_key] = page_name
+                    st.rerun()
+
+        report = api("GET", f"/projects/{project_id}/report", show_errors=False)
+        report = report or {}
+        selected_page = st.session_state.get(page_key, "Overview")
+        if selected_page == "Overview":
+            st.markdown(f"### {choices[project_id].get('project_name', 'Project')}")
+            risk_data = report.get("risk_assessment") or {}
+            summary_cols = st.columns(4)
+            summary_cols[0].metric(
+                "Risk score",
+                f"{risk_data['overall_risk_score']}/100" if risk_data.get("overall_risk_score") is not None else "Not generated",
+            )
+            summary_cols[1].metric("Market analysis", "Ready" if report.get("market_analysis") else "Not generated")
+            summary_cols[2].metric("SWOT analysis", "Ready" if report.get("swot") else "Not generated")
+            summary_cols[3].metric("Improvement roadmap", "Ready" if report.get("roadmap") else "Not generated")
+            st.info("Use the buttons on the Risk Assessment page to generate or refresh an analysis.")
+        elif selected_page == "Market":
+            st.markdown("### Market and competitor analysis")
+            show_market_analysis(report.get("market_analysis"))
+        elif selected_page == "Risk & feasibility":
+            st.markdown("### Risk assessment and feasibility")
+            risk_detail = api("GET", f"/projects/{project_id}/risk-assessment", allow_404=True, show_errors=False)
+            feasibility = report.get("feasibility") or {}
+            risk_cols = st.columns(2)
+            risk_cols[0].metric(
+                "Overall risk",
+                f"{risk_detail.get('overall_risk_score')}/100" if risk_detail else "Not generated",
+                risk_detail.get("risk_level") if risk_detail else None,
+            )
+            risk_cols[1].metric(
+                "Feasibility",
+                f"{feasibility.get('feasibility_score')}%" if feasibility else "Not generated",
+                feasibility.get("feasibility_level") if feasibility else None,
+            )
+            if risk_detail:
+                st.markdown("**Key risk factors**")
+                show_items(risk_detail.get("key_risk_factors"), "risk factors")
+                with st.expander("All risk categories"):
+                    show_items(risk_detail.get("risk_categories"), "risk categories")
+            if feasibility:
+                st.write(feasibility.get("explanation", ""))
+        elif selected_page == "SWOT":
+            st.markdown("### SWOT analysis")
+            swot = report.get("swot") or {}
+            swot_cols = st.columns(2)
+            for col, label in zip(swot_cols, ("strengths", "weaknesses")):
+                with col:
+                    st.markdown(f"#### {label.title()}")
+                    show_items(swot.get(label), label)
+            swot_cols = st.columns(2)
+            for col, label in zip(swot_cols, ("opportunities", "threats")):
+                with col:
+                    st.markdown(f"#### {label.title()}")
+                    show_items(swot.get(label), label)
+            if not swot:
+                st.info("SWOT has not been generated yet. Generate it on the Risk Assessment page.")
+        elif selected_page == "Recommendations":
+            st.markdown("### Strategic recommendations")
+            show_recommendations(report.get("recommendations"))
+        elif selected_page == "Financial plan":
+            st.markdown("### Financial plan")
+            plan = report.get("financial_plan") or {}
+            if plan:
+                financial_summary = dict(plan.get("financial_plan") or {})
+                strategy_steps = financial_summary.pop("business_strategy_plan", [])
+                st.markdown("#### Business strategy plan")
+                show_items(strategy_steps, "business strategy steps")
+                show_planning_results({key: plan.get(key) for key in [
+                    "budget_allocation", "cost_reduction_suggestions",
+                    "funding_suggestions", "revenue_generation_ideas",
+                ] if plan.get(key) not in (None, "", [])} | ({"financial_plan": financial_summary} if financial_summary else {}))
+                st.markdown("#### Expansion and growth")
+                show_planning_results({key: plan.get(key) for key in [
+                    "project_expansion_opportunities", "growth_recommendations",
+                ] if plan.get(key) not in (None, "", [])})
+            else:
+                st.info("The financial plan has not been generated yet. Generate it on the Risk Assessment page.")
+        elif selected_page == "Mitigation":
+            st.markdown("### Risk mitigation strategies")
+            mitigations = report.get("mitigations") or []
+            if mitigations:
+                for item in mitigations:
+                    st.markdown(
+                        f"**{item.get('risk_category')} · {item.get('priority_level')} · {item.get('risk_score')}/100**"
+                    )
+                    st.write(item.get("risk_description"))
+                    st.write(item.get("mitigation_strategy"))
+                    st.caption(f"Expected impact: {item.get('expected_impact')}")
+            else:
+                st.info("Mitigation strategies have not been generated yet. Generate them on the Risk Assessment page.")
+        elif selected_page == "Roadmap":
+            st.markdown("### Project improvement roadmap")
+            roadmap = report.get("roadmap") or {}
+            if roadmap:
+                st.write(roadmap.get("roadmap_summary", ""))
+                for phase in roadmap.get("phases", []):
+                    st.markdown(f"#### Phase {phase.get('phase_number')}: {phase.get('title', 'Roadmap phase')}")
+                    st.caption(f"Priority: {phase.get('priority', 'Not specified')} · Timeline: {phase.get('timeline', 'Not specified')}")
+                    for label in ("objectives", "actions", "expected_outcomes"):
+                        values = phase.get(label) or []
+                        if values:
+                            st.markdown(f"**{label.replace('_', ' ').title()}**")
+                            show_items(values, label)
+            else:
+                st.info("The roadmap has not been generated yet. Generate it on the Risk Assessment page.")
+        elif selected_page == "Agents":
+            st.markdown("### Research, math and code agents")
+            agent_result = report.get("agent_analysis") or {}
+            if agent_result:
+                st.markdown("**Research agent**")
+                st.write(agent_result.get("research", "No research returned."))
+                math_result = agent_result.get("math") or {}
+                st.markdown("**Math agent**")
+                for item in math_result.get("calculations", []):
+                    st.markdown(f"- `{item.get('expression')}` = **{item.get('result')}**")
+                st.write(math_result.get("analysis", "No math analysis returned."))
+                st.markdown("**Code review agent**")
+                st.write(agent_result.get("code_analysis", "No code review returned."))
+            else:
+                st.info("Agent results have not been generated yet. Use the agent form on the Risk Assessment page.")
