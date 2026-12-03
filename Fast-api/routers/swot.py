@@ -45,7 +45,15 @@ def create_swot(project_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(record)
 
-    return record
+    return {
+        "id": record.id,
+        "project_id": record.project_id,
+        "strengths": record.strengths,
+        "weaknesses": record.weaknesses,
+        "opportunities": record.opportunities,
+        "threats": record.threats,
+        "created_at": record.created_at,
+    }
 
 
 @router.get("/projects/{project_id}/swot")
@@ -63,4 +71,12 @@ def get_latest_swot(project_id: int, db: Session = Depends(get_db)):
     if not result:
         raise HTTPException(status_code=404, detail="No SWOT analysis found")
 
-    return result
+    return {
+        "id": result.id,
+        "project_id": result.project_id,
+        "strengths": result.strengths,
+        "weaknesses": result.weaknesses,
+        "opportunities": result.opportunities,
+        "threats": result.threats,
+        "created_at": result.created_at,
+    }

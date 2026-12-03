@@ -23,12 +23,23 @@ def get_report(project_id: int, db: Session = Depends(get_db)):
         .first()
     )
 
-    swot = (
+    swot_row = (
         db.query(SwotAnalysis)
         .filter(SwotAnalysis.project_id == project_id)
         .order_by(SwotAnalysis.id.desc())
         .first()
     )
+    swot = None
+    if swot_row:
+        swot = {
+            "id": swot_row.id,
+            "project_id": swot_row.project_id,
+            "strengths": swot_row.strengths,
+            "weaknesses": swot_row.weaknesses,
+            "opportunities": swot_row.opportunities,
+            "threats": swot_row.threats,
+            "created_at": swot_row.created_at,
+        }
 
     recommendations = (
         db.query(Recommendation)

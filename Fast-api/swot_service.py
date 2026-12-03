@@ -1,1 +1,58 @@
-import json\nimport os\n\nfrom gemini_service import get_gemini_client\n\nSWOT_KEYS = ["strengths", "weaknesses", "opportunities", "threats"]\n\n\ndef generate_swot(project, market):\n    """Ask Gemini for a SWOT analysis using the project and its market analysis."""\n    client = get_gemini_client()\n\n    if market:\n        market_context = json.dumps({\n            "market_overview": market.market_overview,\n            "target_customers": market.target_customers,\n            "market_opportunities": market.market_opportunities,\n            "market_challenges": market.market_challenges,\n            "competitors": market.competitors,\n            "industry_trends": market.industry_trends,\n        })\n    else:\n        market_context = "Market analysis not available yet."\n\n    prompt = f"""\n    You are a startup and project strategy analyst.\n\n    Create a SWOT analysis using ONLY the information below.\n\n    Project Name: {project.project_name}\n    Project Type: {project.project_type}\n    Industry: {project.industry}\n    Business Model: {project.business_model}\n    Target Market: {project.target_market}\n    Budget: {project.budget}\n    Description: {project.description}\n    Objectives: {project.objectives}\n    Known Competitors: {project.competitors}\n\n    Market Analysis:\n    {market_context}\n\n    Give 3 to 5 short, specific points for each category.\n    Do not invent statistics or facts that are not in the information above.\n\n    Return ONLY valid JSON in this structure:\n\n    {{\n        "strengths": ["..."],\n        "weaknesses": ["..."],\n        "opportunities": ["..."],\n        "threats": ["..."]\n    }}\n    """\n\n    response = client.models.generate_content(\n        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),\n        contents=prompt,\n        config={"response_mime_type": "application/json"}\n    )\n\n    swot = json.loads(response.text)\n\n    missing = [key for key in SWOT_KEYS if key not in swot]\n    if missing:\n        raise ValueError(f"Gemini response missing: {', '.join(missing)}")\n\n    return swot\n
+import json
+from gemini_service import generate_json
+
+SWOT_KEYS = ["strengths", "weaknesses", "opportunities", "threats"]
+
+
+def generate_swot(project, market):
+    """Ask Gemini for a SWOT analysis using the project and its market analysis."""
+    if market:
+        market_context = json.dumps({
+            "market_overview": market.market_overview,
+            "target_customers": market.target_customers,
+            "market_opportunities": market.market_opportunities,
+            "market_challenges": market.market_challenges,
+            "competitors": market.competitors,
+            "industry_trends": market.industry_trends,
+        })
+    else:
+        market_context = "Market analysis not available yet."
+
+    prompt = f"""
+    You are a startup and project strategy analyst.
+
+    Create a SWOT analysis using ONLY the information below.
+
+    Project Name: {project.project_name}
+    Project Type: {project.project_type}
+    Industry: {project.industry}
+    Business Model: {project.business_model}
+    Target Market: {project.target_market}
+    Budget: {project.budget}
+    Description: {project.description}
+    Objectives: {project.objectives}
+    Known Competitors: {project.competitors}
+
+    Market Analysis:
+    {market_context}
+
+    Give 3 to 5 short, specific points for each category.
+    Do not invent statistics or facts that are not in the information above.
+
+    Return ONLY valid JSON in this structure:
+
+    {{
+        "strengths": ["..."],
+        "weaknesses": ["..."],
+        "opportunities": ["..."],
+        "threats": ["..."]
+    }}
+    """
+
+    swot = generate_json(prompt)
+
+    missing = [key for key in SWOT_KEYS if key not in swot]
+    if missing:
+        raise ValueError(f"Gemini response missing: {', '.join(missing)}")
+
+    return swot

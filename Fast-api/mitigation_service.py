@@ -1,7 +1,5 @@
 import json
-import os
-
-from gemini_service import get_gemini_client
+from gemini_service import generate_json
 
 
 def generate_mitigations(project, risks):
@@ -33,12 +31,7 @@ High-priority risks: {json.dumps(risk_context, ensure_ascii=False)}
 Return only JSON in this shape:
 {{"mitigations":[{{"risk_category":"Market","mitigation_strategy":"...","expected_impact":"..."}}]}}
 """
-    response = get_gemini_client().models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
-    payload = json.loads(response.text)
+    payload = generate_json(prompt)
     items = payload.get("mitigations") if isinstance(payload, dict) else None
     if not isinstance(items, list):
         raise ValueError("Gemini returned an invalid mitigation response.")

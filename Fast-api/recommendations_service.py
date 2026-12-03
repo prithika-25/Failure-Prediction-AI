@@ -1,12 +1,10 @@
 import json
-import os
 
-from gemini_service import get_gemini_client
+from gemini_service import generate_json
 
 
 def generate_recommendations(project, swot):
     """Generate practical strategic recommendations grounded in saved project data."""
-    client = get_gemini_client()
     swot_context = {
         "strengths": swot.strengths,
         "weaknesses": swot.weaknesses,
@@ -31,12 +29,7 @@ SWOT: {json.dumps(swot_context, ensure_ascii=False)}
 Return only JSON in this shape:
 {{"recommendations":[{{"recommendation_text":"What to do","expected_benefit":"What improves","priority":"High|Medium|Low"}}]}}
 """
-    response = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
-    recommendations = json.loads(response.text).get("recommendations")
+    recommendations = generate_json(prompt).get("recommendations")
     priorities = {"High", "Medium", "Low"}
     if not isinstance(recommendations, list) or not recommendations:
         raise ValueError("Gemini returned no recommendations")

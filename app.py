@@ -221,9 +221,11 @@ def show_assessment(risk, swot, feasibility, report):
             ]
             for title, key, color in quadrants:
                 st.markdown(f"<div style='background:{color};padding:10px 12px;border-radius:10px;margin:8px 0'><b>{title}</b></div>", unsafe_allow_html=True)
-                items = as_list(swot.get(key))
+                items = as_list(swot.get(key) if isinstance(swot, dict) else None)
                 if items:
                     for item in items:
+                        if isinstance(item, dict):
+                            item = item.get("text") or item.get("point") or item.get("description") or item.get("item") or item
                         st.markdown(f"- {item}")
                 else:
                     st.caption("No items returned.")
@@ -489,7 +491,10 @@ with risk_assessment:
             report["mitigations"] = api(
                 "GET", f"/projects/{project_id}/mitigation", allow_404=True, show_errors=False
             ) or []
-            show_assessment(risk, report.get("swot"), feasibility, report)
+            swot = report.get("swot")
+            if not swot:
+                swot = api("GET", f"/projects/{project_id}/swot", allow_404=True, show_errors=False)
+            show_assessment(risk, swot, feasibility, report)
             st.markdown("---")
             st.markdown("### Financial planning")
             plan = report.get("financial_plan") or {}
