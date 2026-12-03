@@ -4,6 +4,33 @@ from gemini_service import generate_json
 SWOT_KEYS = ["strengths", "weaknesses", "opportunities", "threats"]
 
 
+def _points(value, key):
+    """Turn a Gemini quadrant into a short list of strings the dashboard can render."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.startswith("["):
+            try:
+                decoded = json.loads(stripped)
+            except json.JSONDecodeError:
+                decoded = None
+            value = decoded if isinstance(decoded, list) else ([stripped] if stripped else [])
+        else:
+            value = [stripped] if stripped else []
+    if not isinstance(value, list):
+        raise ValueError(f"Gemini SWOT '{key}' must be a list")
+    points = []
+    for item in value:
+        if isinstance(item, str) and item.strip():
+            points.append(item.strip())
+        elif isinstance(item, dict):
+            text = item.get("text") or item.get("point") or item.get("description") or item.get("item")
+            if isinstance(text, str) and text.strip():
+                points.append(text.strip())
+    if not points:
+        raise ValueError(f"Gemini SWOT '{key}' was empty")
+    return points[:5]
+
+
 def generate_swot(project, market):
     """Ask Gemini for a SWOT analysis using the project and its market analysis."""
     if market:
@@ -55,4 +82,4 @@ def generate_swot(project, market):
     if missing:
         raise ValueError(f"Gemini response missing: {', '.join(missing)}")
 
-    return swot
+    return {key: _points(swot[key], key) for key in SWOT_KEYS}

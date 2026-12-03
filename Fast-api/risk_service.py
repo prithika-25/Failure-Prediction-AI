@@ -132,6 +132,8 @@ def _validate_risk_response(response_text):
             raise RiskAnalysisError(f"Duplicate risk category: {category}.")
 
         score = item.get("score")
+        if isinstance(score, float) and score.is_integer():
+            score = int(score)
         if isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 100:
             raise RiskAnalysisError(f"Score for {category} must be an integer from 0 to 100.")
 
@@ -216,14 +218,14 @@ integer score from 0 to 100 and one concise evidence-based description:
 """
 
 
-def generate_risk_assessment(project, market=None):
-    """Generate validated category scores through OpenRouter and summarize them."""
-    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-    if not api_key:
-        raise RiskAnalysisError(
-            "Set OPENROUTER_API_KEY in Fast-api/.env to generate a risk assessment."
-        )
+def _configured_key(name):
+    value = os.getenv(name, "").strip()
+    placeholders = {"", "your_api_key_here", "your_openrouter_api_key_here"}
+    return value not in placeholders
 
+
+def _call_openrouter(prompt):
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     model = os.getenv("OPENROUTER_MODEL", DEFAULT_OPENROUTER_MODEL).strip()
     if not model:
         raise RiskAnalysisError("Set OPENROUTER_MODEL to a valid OpenRouter model ID.")
@@ -242,7 +244,7 @@ def generate_risk_assessment(project, market=None):
             },
             {
                 "role": "user",
-                "content": _build_prompt(project, market),
+                "content": prompt,
             },
         ],
     }).encode("utf-8")
@@ -280,6 +282,28 @@ def generate_risk_assessment(project, market=None):
         raise RiskAnalysisError("OpenRouter response did not contain a completion.") from exc
     if not isinstance(content, str):
         raise RiskAnalysisError("OpenRouter returned an unexpected completion format.")
+    return content
+
+
+def generate_risk_assessment(project, market=None):
+    """Generate validated category scores and summarize them."""
+    use_openrouter = _configured_key("OPENROUTER_API_KEY")
+    use_gemini = _configured_key("GEMINI_API_KEY")
+    if not use_openrouter and not use_gemini:
+        raise RiskAnalysisError(
+            "Set OPENROUTER_API_KEY or GEMINI_API_KEY in Fast-api/.env to generate a risk assessment."
+        )
+
+    prompt = _build_prompt(project, market)
+    if use_openrouter:
+        content = _call_openrouter(prompt)
+    else:
+        from gemini_service import generate_json
+
+        try:
+            content = json.dumps(generate_json(prompt))
+        except Exception as exc:
+            raise RiskAnalysisError(f"Gemini risk assessment failed: {exc}") from exc
 
     categories = _validate_risk_response(content)
     return summarize_risk_assessment(categories)

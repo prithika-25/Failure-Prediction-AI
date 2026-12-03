@@ -108,10 +108,10 @@ class RiskServiceTests(unittest.TestCase):
         self.assertEqual(request_payload["temperature"], 0.1)
         self.assertEqual(result["overall_risk_score"], 30)
 
-    def test_generate_risk_assessment_requires_openrouter_key(self):
+    def test_generate_risk_assessment_requires_a_provider_key(self):
         project = SimpleNamespace()
-        with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}, clear=False):
-            with self.assertRaisesRegex(RiskAnalysisError, "OPENROUTER_API_KEY"):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": ""}, clear=False):
+            with self.assertRaisesRegex(RiskAnalysisError, "OPENROUTER_API_KEY or GEMINI_API_KEY"):
                 generate_risk_assessment(project)
 
 
