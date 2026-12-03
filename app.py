@@ -643,6 +643,7 @@ with analysis_pages:
             "Mitigation",
             "Roadmap",
             "Agents",
+            "Compare projects",
         ]
         page_key = f"analysis_page_{project_id}"
         selected_page = st.session_state.get(page_key, "Overview")
@@ -673,6 +674,31 @@ with analysis_pages:
             summary_cols[1].metric("Market analysis", "Ready" if report.get("market_analysis") else "Not generated")
             summary_cols[2].metric("SWOT analysis", "Ready" if report.get("swot") else "Not generated")
             summary_cols[3].metric("Improvement roadmap", "Ready" if report.get("roadmap") else "Not generated")
+            sections = {
+                "Market": report.get("market_analysis"),
+                "Risk": report.get("risk_assessment"),
+                "Feasibility": report.get("feasibility"),
+                "SWOT": report.get("swot"),
+                "Recommendations": report.get("recommendations"),
+                "Financial plan": report.get("financial_plan"),
+                "Mitigation": report.get("mitigations"),
+                "Roadmap": report.get("roadmap"),
+                "Agents": report.get("agent_analysis"),
+            }
+            completed = sum(bool(value) for value in sections.values())
+            st.progress(completed / len(sections), text=f"Analysis completion: {completed} of {len(sections)} sections ready")
+            status_cols = st.columns(3)
+            for index, (label, value) in enumerate(sections.items()):
+                status_cols[index % len(status_cols)].markdown(
+                    f"{'✅' if value else '⬜'} {label}"
+                )
+            st.download_button(
+                "Download this project report (JSON)",
+                data=json.dumps(report, indent=2, default=str),
+                file_name=f"project_{project_id}_report.json",
+                mime="application/json",
+                key=f"analysis_report_download_{project_id}",
+            )
             st.info("Use the buttons on the Risk Assessment page to generate or refresh an analysis.")
         elif selected_page == "Market":
             st.markdown("### Market and competitor analysis")
@@ -697,6 +723,15 @@ with analysis_pages:
                 show_items(risk_detail.get("key_risk_factors"), "risk factors")
                 with st.expander("All risk categories"):
                     show_items(risk_detail.get("risk_categories"), "risk categories")
+                risk_chart_data = [
+                    {"Category": item.get("category"), "Score": item.get("score")}
+                    for item in risk_detail.get("risk_categories", [])
+                    if item.get("category") is not None and item.get("score") is not None
+                ]
+                if risk_chart_data:
+                    st.markdown("**Risk score by category**")
+                    st.bar_chart(pd.DataFrame(risk_chart_data).set_index("Category"))
+                    st.caption("Scores are heuristic indicators based on the submitted project information.")
             if feasibility:
                 st.write(feasibility.get("explanation", ""))
         elif selected_page == "SWOT":
@@ -705,13 +740,15 @@ with analysis_pages:
             swot_cols = st.columns(2)
             for col, label in zip(swot_cols, ("strengths", "weaknesses")):
                 with col:
-                    st.markdown(f"#### {label.title()}")
-                    show_items(swot.get(label), label)
+                    with st.container(border=True):
+                        st.markdown(f"#### {label.title()}")
+                        show_items(swot.get(label), label)
             swot_cols = st.columns(2)
             for col, label in zip(swot_cols, ("opportunities", "threats")):
                 with col:
-                    st.markdown(f"#### {label.title()}")
-                    show_items(swot.get(label), label)
+                    with st.container(border=True):
+                        st.markdown(f"#### {label.title()}")
+                        show_items(swot.get(label), label)
             if not swot:
                 st.info("SWOT has not been generated yet. Generate it on the Risk Assessment page.")
         elif selected_page == "Recommendations":
@@ -753,14 +790,17 @@ with analysis_pages:
             roadmap = report.get("roadmap") or {}
             if roadmap:
                 st.write(roadmap.get("roadmap_summary", ""))
-                for phase in roadmap.get("phases", []):
-                    st.markdown(f"#### Phase {phase.get('phase_number')}: {phase.get('title', 'Roadmap phase')}")
-                    st.caption(f"Priority: {phase.get('priority', 'Not specified')} · Timeline: {phase.get('timeline', 'Not specified')}")
-                    for label in ("objectives", "actions", "expected_outcomes"):
-                        values = phase.get(label) or []
-                        if values:
-                            st.markdown(f"**{label.replace('_', ' ').title()}**")
-                            show_items(values, label)
+                for index, phase in enumerate(roadmap.get("phases", [])):
+                    with st.expander(
+                        f"Phase {phase.get('phase_number')}: {phase.get('title', 'Roadmap phase')} · {phase.get('priority', 'Priority not set')}",
+                        expanded=index == 0,
+                    ):
+                        st.caption(f"Timeline: {phase.get('timeline', 'Not specified')}")
+                        for label in ("objectives", "actions", "expected_outcomes"):
+                            values = phase.get(label) or []
+                            if values:
+                                st.markdown(f"**{label.replace('_', ' ').title()}**")
+                                show_items(values, label)
             else:
                 st.info("The roadmap has not been generated yet. Generate it on the Risk Assessment page.")
         elif selected_page == "Agents":
@@ -778,3 +818,36 @@ with analysis_pages:
                 st.write(agent_result.get("code_analysis", "No code review returned."))
             else:
                 st.info("Agent results have not been generated yet. Use the agent form on the Risk Assessment page.")
+        elif selected_page == "Compare projects":
+            st.markdown("### Compare project readiness")
+            selected_ids = st.multiselect(
+                "Select at least two projects",
+                project_ids,
+                default=project_ids[:2],
+                format_func=lambda pid: f"#{pid} · {choices[pid].get('project_name', 'Project')}",
+                key="compare_analysis_projects",
+            )
+            if len(selected_ids) < 2:
+                st.info("Select two or more projects to compare risk, feasibility, and budget.")
+            else:
+                comparison = []
+                with st.spinner("Loading saved project assessments..."):
+                    for compare_id in selected_ids:
+                        compare_report = api("GET", f"/projects/{compare_id}/report", show_errors=False) or {}
+                        project_data = choices[compare_id]
+                        compare_risk = compare_report.get("risk_assessment") or {}
+                        compare_feasibility = compare_report.get("feasibility") or {}
+                        comparison.append({
+                            "Project": f"#{compare_id} {project_data.get('project_name', 'Project')}",
+                            "Budget (USD)": project_data.get("budget"),
+                            "Risk score": compare_risk.get("overall_risk_score"),
+                            "Risk level": compare_risk.get("risk_level", "Not generated"),
+                            "Feasibility score": compare_feasibility.get("feasibility_score"),
+                            "Roadmap phases": (compare_report.get("roadmap") or {}).get("total_phases"),
+                        })
+                comparison_frame = pd.DataFrame(comparison)
+                st.dataframe(comparison_frame, use_container_width=True, hide_index=True)
+                score_columns = comparison_frame.set_index("Project")[["Risk score", "Feasibility score"]]
+                if score_columns.notna().any().any():
+                    st.markdown("**Risk and feasibility scores**")
+                    st.bar_chart(score_columns)
