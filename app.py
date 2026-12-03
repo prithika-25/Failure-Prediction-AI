@@ -426,6 +426,10 @@ with risk_assessment:
             result = api("POST", f"/projects/{project_id}/mitigation", timeout=120)
             if result:
                 st.success("Mitigation strategies generated and saved.")
+        if st.button("Generate Improvement Roadmap", use_container_width=True):
+            result = api("POST", f"/projects/{project_id}/roadmap", timeout=180)
+            if result:
+                st.success("Improvement roadmap generated and saved.")
         with st.expander("Research, math and code agents"):
             st.caption("The agents research public sources, check the calculations, and statically review the code sample. Code is not executed.")
             with st.form(f"agent_analysis_form_{project_id}"):
@@ -527,3 +531,25 @@ with risk_assessment:
                     st.caption(f"Expected impact: {item.get('expected_impact')}")
             else:
                 st.info("No risk mitigation strategies have been generated yet.")
+            st.markdown("### Project improvement roadmap")
+            roadmap = report.get("roadmap")
+            if roadmap:
+                st.write(roadmap.get("roadmap_summary", ""))
+                for phase in roadmap.get("phases", []):
+                    st.markdown(
+                        f"#### Phase {phase.get('phase_number')}: {phase.get('title', 'Roadmap phase')}"
+                    )
+                    st.caption(
+                        f"Priority: {phase.get('priority', 'Not specified')} · "
+                        f"Timeline: {phase.get('timeline', 'Not specified')}"
+                    )
+                    for label in ("objectives", "actions", "expected_outcomes"):
+                        values = phase.get(label) or []
+                        if values:
+                            st.markdown(f"**{label.replace('_', ' ').title()}**")
+                            show_items(values, label)
+            else:
+                st.info(
+                    "No roadmap is available yet. Generate risk, SWOT, feasibility, "
+                    "and mitigation results first, then generate the roadmap."
+                )

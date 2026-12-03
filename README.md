@@ -40,6 +40,7 @@ Open the Streamlit URL shown in the terminal, usually `http://localhost:8501`. T
 4. Generate strategic recommendations after SWOT, then generate a financial plan with an ordered business strategy, budget, funding, revenue, expansion, and growth suggestions.
 5. Use **Research, math and code agents** to research the project, evaluate supplied calculations, and statically review a code sample. Their latest result is saved with the project and appears again after refresh.
 6. Generate risk mitigation after risk scoring. The endpoint selects high-priority risks, asks Gemini for mitigation strategies, and stores the strategies for the project.
+7. Generate the improvement roadmap after risk assessment, SWOT, feasibility, and mitigation are available. The roadmap is saved with the project and shown in the project report.
 
 Market analysis, SWOT, strategic recommendations, and risk mitigation use `GEMINI_API_KEY`. Risk scoring uses Gemini by default and switches to OpenRouter when `OPENROUTER_API_KEY` is configured. Financial planning and the LangChain agents also support either provider; agents prefer OpenRouter when configured and otherwise use Gemini through its OpenAI-compatible endpoint. The research, math, and code agents are sequenced with LangGraph. Missing keys are reported by the API; the frontend does not substitute mock results.
 
@@ -58,3 +59,4 @@ The risk service calculates success probability as 100 minus the overall risk sc
 - `POST /projects/{project_id}/agent-analysis`
 - `GET /projects/{project_id}/agent-analysis`
 - `POST` and `GET /projects/{project_id}/mitigation`
+- `POST` and `GET /projects/{project_id}/roadmap`

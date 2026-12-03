@@ -192,3 +192,12 @@ class FeasibilityAssessment(Base):
     feasibility_level = Column(String(20))
     explanation = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProjectRoadmap(Base):
+    __tablename__ = "project_roadmaps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    roadmap = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

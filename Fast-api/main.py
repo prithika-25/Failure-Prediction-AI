@@ -10,7 +10,7 @@ from schemas import ProjectCreate, StartupCreate
 
 from gemini_service import generate_market_analysis
 
-from routers import swot, report, feasibility, risk, recommendations, financial_plan, agents, mitigation
+from routers import swot, report, feasibility, risk, recommendations, financial_plan, agents, mitigation, roadmap
 
 Base.metadata.create_all(bind=engine)
 
@@ -29,6 +29,7 @@ app.include_router(recommendations.router)
 app.include_router(financial_plan.router)
 app.include_router(agents.router)
 app.include_router(mitigation.router)
+app.include_router(roadmap.router)
 
 @app.get("/")
 def home():
