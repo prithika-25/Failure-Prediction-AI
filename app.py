@@ -156,6 +156,25 @@ def show_recommendations(recommendations):
             st.write(item["expected_benefit"])
 
 
+def show_planning_results(result):
+    """Render planning data while tolerating backend response schema changes."""
+    if not result:
+        st.info("No planning results are available yet. Generate them after the backend module is integrated.")
+        return
+    if isinstance(result, dict):
+        for key, value in result.items():
+            if key in {"message", "project_id"} or value in (None, "", []):
+                continue
+            title = key.replace("_", " ").title()
+            st.markdown(f"#### {title}")
+            if isinstance(value, (dict, list)):
+                show_items(value, title)
+            else:
+                st.write(value)
+    else:
+        show_items(result, "planning suggestions")
+
+
 def show_assessment(risk, swot, feasibility, report):
     project = (report or {}).get("project") or {}
     st.subheader(f"📡 {project.get('project_name', 'Project assessment')}")
@@ -242,6 +261,9 @@ def show_assessment(risk, swot, feasibility, report):
         "swot": swot,
         "risk_assessment": risk,
         "feasibility": feasibility,
+        "mitigations": (report or {}).get("mitigations", []),
+        "financial_plan": (report or {}).get("financial_plan"),
+        "agent_analysis": (report or {}).get("agent_analysis"),
     }
     download = json.dumps(combined_report, indent=2, ensure_ascii=False, default=str)
     st.download_button("⬇ Download project report (JSON)", download, f"project_report_{project.get('id', 'assessment')}.json", mime="application/json")
@@ -256,6 +278,20 @@ st.markdown("### Startup & Project Risk Analyzer")
 st.caption("PROJECT SUBMISSION  /  MARKET INTELLIGENCE  /  SWOT  /  RISK  /  FEASIBILITY")
 
 rows = api("GET", "/projects") or []
+unique_rows = []
+seen_projects = set()
+for project in rows:
+    # Backend records have different IDs/timestamps even when a double submit
+    # created the same project twice. Group those identical submissions in UI.
+    fingerprint = json.dumps(
+        {key: value for key, value in project.items() if key not in {"id", "created_at"}},
+        sort_keys=True,
+        default=str,
+    )
+    if fingerprint not in seen_projects:
+        seen_projects.add(fingerprint)
+        unique_rows.append(project)
+rows = unique_rows
 dashboard, submission, history, risk_assessment = st.tabs(["📊 Dashboard", "📝 New submission", "🗂️ Project history", "🧭 Risk Assessment"])
 
 with dashboard:
@@ -341,7 +377,7 @@ with history:
 
 with risk_assessment:
     st.subheader("Risk Assessment")
-    st.caption("Risk assessment requires OPENROUTER_API_KEY. Market analysis and SWOT require GEMINI_API_KEY. Feasibility is calculated from the saved risk assessment.")
+    st.caption("Risk assessment and LangChain agents require OPENROUTER_API_KEY. Market analysis, SWOT, and strategic recommendations require GEMINI_API_KEY. Financial planning supports either provider. Feasibility is calculated from the saved risk assessment.")
     choices = {project.get("id"): project for project in rows if project.get("id") is not None}
     if not choices:
         st.info("Submit a project first to assess its risk and feasibility.")
@@ -369,6 +405,72 @@ with risk_assessment:
             result = api("POST", f"/projects/{project_id}/feasibility", timeout=120)
             if result:
                 st.success("Feasibility assessment generated.")
+        strategy_col, finance_col, expansion_col, mitigation_col = st.columns(4)
+        if strategy_col.button("Generate Strategic Recommendations", use_container_width=True, help="Generate recommendations from the saved SWOT analysis"):
+            result = api("POST", f"/projects/{project_id}/recommendations", timeout=120, show_errors=False)
+            if result:
+                st.success("Strategic recommendations generated.")
+            else:
+                st.warning("Could not generate recommendations. Confirm that the recommendations backend is integrated and a SWOT analysis has been generated.")
+        if finance_col.button("Generate Financial Plan", use_container_width=True):
+            result = api("POST", f"/projects/{project_id}/financial-plan", timeout=120, show_errors=False)
+            if result:
+                st.session_state[f"financial_plan_{project_id}"] = result
+                st.success("Financial planning results generated.")
+            else:
+                st.warning("Financial planning is not available from the connected backend yet.")
+        expansion_col.caption("Expansion and growth suggestions are included in the financial plan.")
+        if mitigation_col.button("Generate Risk Mitigation", use_container_width=True):
+            result = api("POST", f"/projects/{project_id}/mitigation", timeout=120)
+            if result:
+                st.success("Mitigation strategies generated and saved.")
+        with st.expander("Research, math and code agents"):
+            st.caption("The agents research public sources, check the calculations, and statically review the code sample. Code is not executed.")
+            with st.form(f"agent_analysis_form_{project_id}"):
+                code_sample = st.text_area(
+                    "Code sample to review *",
+                    height=160,
+                    max_chars=20000,
+                    placeholder="Paste a source snippet for static review.",
+                )
+                calculations_text = st.text_area(
+                    "Arithmetic calculations (one expression per line) *",
+                    height=90,
+                    max_chars=1600,
+                    placeholder="10000 * 12\n50000 / 1000",
+                )
+                run_agents = st.form_submit_button("Run project agents", type="primary")
+            if run_agents:
+                calculations = [line.strip() for line in calculations_text.splitlines() if line.strip()]
+                if not code_sample.strip():
+                    st.warning("Add a code sample for the code analysis agent.")
+                elif not calculations:
+                    st.warning("Add at least one arithmetic expression for the math agent.")
+                elif len(calculations) > 10:
+                    st.warning("Enter no more than 10 arithmetic expressions.")
+                else:
+                    result = api(
+                        "POST",
+                        f"/projects/{project_id}/agent-analysis",
+                        json={"code_sample": code_sample, "calculations": calculations},
+                        timeout=240,
+                    )
+                    if result:
+                        st.session_state[f"agent_analysis_{project_id}"] = result
+                        st.success("Project agents completed their analysis.")
+            agent_result = st.session_state.get(f"agent_analysis_{project_id}")
+            if agent_result:
+                st.markdown("**Research agent**")
+                st.write(agent_result.get("research", "No research result returned."))
+                st.markdown("**Math agent**")
+                math_result = agent_result.get("math") or {}
+                for item in math_result.get("calculations", []):
+                    st.markdown(f"- `{item.get('expression')}` = **{item.get('result')}**")
+                st.write(math_result.get("analysis", "No quantitative analysis returned."))
+                st.markdown("**Code agent**")
+                st.write(agent_result.get("code_analysis", "No code review returned."))
+                with st.expander("Agent coordination details"):
+                    st.json(agent_result.get("coordination_context", {}))
         risk = get_saved_risk(project_id)
         if risk is None:
             st.caption("Generate a risk assessment before feasibility; the backend derives feasibility from its saved risk score.")
@@ -376,4 +478,42 @@ with risk_assessment:
         feasibility = get_saved_feasibility(project_id)
         report = api("GET", f"/projects/{project_id}/report")
         if report:
+            report["agent_analysis"] = st.session_state.get(f"agent_analysis_{project_id}")
+            saved_recommendations = api("GET", f"/projects/{project_id}/recommendations", allow_404=True)
+            report["recommendations"] = report.get("recommendations") or saved_recommendations or []
+            report["financial_plan"] = (
+                report.get("financial_plan")
+                or st.session_state.get(f"financial_plan_{project_id}")
+                or api("GET", f"/projects/{project_id}/financial-plan", allow_404=True, show_errors=False)
+            )
+            report["mitigations"] = api(
+                "GET", f"/projects/{project_id}/mitigation", allow_404=True, show_errors=False
+            ) or []
             show_assessment(risk, report.get("swot"), feasibility, report)
+            st.markdown("---")
+            st.markdown("### Financial planning")
+            plan = report.get("financial_plan") or {}
+            financial_summary = dict(plan.get("financial_plan") or {})
+            strategy_steps = financial_summary.pop("business_strategy_plan", [])
+            st.markdown("#### Business Strategy Plan")
+            show_items(strategy_steps, "business strategy steps")
+            show_planning_results({key: plan.get(key) for key in [
+                "budget_allocation", "cost_reduction_suggestions",
+                "funding_suggestions", "revenue_generation_ideas",
+            ] if plan.get(key) not in (None, "", [])} | ({"financial_plan": financial_summary} if financial_summary else {}))
+            st.markdown("### Project expansion and growth")
+            show_planning_results({key: plan.get(key) for key in [
+                "project_expansion_opportunities", "growth_recommendations",
+            ] if plan.get(key) not in (None, "", [])})
+            st.markdown("### Risk mitigation strategies")
+            mitigations = report.get("mitigations") or []
+            if mitigations:
+                for item in mitigations:
+                    st.markdown(
+                        f"**{item.get('risk_category')} · {item.get('priority_level')} · {item.get('risk_score')}/100**"
+                    )
+                    st.write(item.get("risk_description"))
+                    st.write(item.get("mitigation_strategy"))
+                    st.caption(f"Expected impact: {item.get('expected_impact')}")
+            else:
+                st.info("No risk mitigation strategies have been generated yet.")
