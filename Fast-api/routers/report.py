@@ -1,8 +1,12 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from database import get_db
 from models import (
+    ComprehensiveReport,
     Project,
     MarketAnalysis,
     SwotAnalysis,
@@ -13,10 +17,205 @@ from models import (
     SuccessPrediction,
     FeasibilityAssessment,
     ProjectRoadmap,
+    RiskAssessment,
+    WhatIfAnalysis,
 )
+from risk_service import RISK_CATEGORIES, summarize_risk_assessment
 
 router = APIRouter(tags=["Report"])
 
+
+def _serialize(value):
+    if value is None:
+        return None
+    if hasattr(value, "__table__"):
+        return {
+            column.name: _serialize(getattr(value, column.name))
+            for column in value.__table__.columns
+        }
+    if isinstance(value, dict):
+        return {key: _serialize(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_serialize(item) for item in value]
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
+
+
+def build_comprehensive_report(project_id: int, db: Session):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    market = (
+        db.query(MarketAnalysis)
+        .filter(MarketAnalysis.project_id == project_id)
+        .order_by(MarketAnalysis.id.desc())
+        .first()
+    )
+    swot = (
+        db.query(SwotAnalysis)
+        .filter(SwotAnalysis.project_id == project_id)
+        .order_by(SwotAnalysis.id.desc())
+        .first()
+    )
+    recommendations = (
+        db.query(Recommendation)
+        .filter(Recommendation.project_id == project_id)
+        .order_by(Recommendation.id.desc())
+        .all()
+    )
+    priority_order = {"High": 0, "Medium": 1, "Low": 2}
+    recommendations.sort(key=lambda row: priority_order.get(row.priority, 3))
+
+    mitigations = (
+        db.query(RiskMitigation)
+        .filter(RiskMitigation.project_id == project_id)
+        .order_by(RiskMitigation.created_at.desc(), RiskMitigation.id.desc())
+        .all()
+    )
+    agent = (
+        db.query(ProjectAgentAnalysis)
+        .filter(ProjectAgentAnalysis.project_id == project_id)
+        .order_by(ProjectAgentAnalysis.created_at.desc(), ProjectAgentAnalysis.id.desc())
+        .first()
+    )
+    risk_summary = (
+        db.query(SuccessPrediction)
+        .filter(SuccessPrediction.project_id == project_id)
+        .order_by(SuccessPrediction.created_at.desc(), SuccessPrediction.id.desc())
+        .first()
+    )
+    risk_rows = (
+        db.query(RiskAssessment)
+        .filter(RiskAssessment.project_id == project_id)
+        .order_by(RiskAssessment.id.desc())
+        .limit(len(RISK_CATEGORIES))
+        .all()
+    )
+    risk_by_category = {row.risk_category: row for row in risk_rows}
+    risk_assessment = None
+    if risk_summary and set(risk_by_category) == set(RISK_CATEGORIES):
+        validated = summarize_risk_assessment([
+            {
+                "category": category,
+                "score": risk_by_category[category].risk_score,
+                "description": risk_by_category[category].risk_description,
+            }
+            for category in RISK_CATEGORIES
+        ])
+        risk_assessment = {
+            "overall_risk_score": risk_summary.overall_risk_score,
+            "risk_level": risk_summary.risk_level,
+            "success_probability": risk_summary.success_probability,
+            "risk_categories": validated["risk_categories"],
+            "key_risk_factors": validated["key_risk_factors"],
+            "disclaimer": validated["disclaimer"],
+        }
+
+    feasibility = (
+        db.query(FeasibilityAssessment)
+        .filter(FeasibilityAssessment.project_id == project_id)
+        .order_by(FeasibilityAssessment.created_at.desc(), FeasibilityAssessment.id.desc())
+        .first()
+    )
+    financial_plan = (
+        db.query(FinancialPlan)
+        .filter(FinancialPlan.project_id == project_id)
+        .order_by(FinancialPlan.created_at.desc(), FinancialPlan.id.desc())
+        .first()
+    )
+    roadmap = (
+        db.query(ProjectRoadmap)
+        .filter(ProjectRoadmap.project_id == project_id)
+        .order_by(ProjectRoadmap.created_at.desc(), ProjectRoadmap.id.desc())
+        .first()
+    )
+    what_if = (
+        db.query(WhatIfAnalysis)
+        .filter(WhatIfAnalysis.project_id == project_id)
+        .order_by(WhatIfAnalysis.created_at.desc(), WhatIfAnalysis.id.desc())
+        .first()
+    )
+
+    sections = {
+        "project": project,
+        "market_analysis": market,
+        "swot": swot,
+        "risk_assessment": risk_assessment,
+        "feasibility": feasibility,
+        "recommendations": recommendations,
+        "mitigations": mitigations,
+        "financial_plan": financial_plan,
+        "agent_analysis": agent,
+        "roadmap": roadmap,
+        "what_if_analysis": what_if,
+    }
+    availability = {
+        key: value is not None and value != []
+        for key, value in sections.items()
+    }
+
+    executive_summary = [
+        f"Assessment report for {project.project_name}.",
+    ]
+    if risk_assessment:
+        executive_summary.append(
+            f"Current overall risk is {risk_assessment['overall_risk_score']}/100 "
+            f"({risk_assessment['risk_level']})."
+        )
+    if what_if:
+        executive_summary.append(
+            f"Latest What-if scenario '{what_if.scenario_name}' changed the score by "
+            f"{what_if.results['overall_score_change']} points."
+        )
+    ready_count = sum(availability.values())
+    executive_summary.append(
+        f"{ready_count} of {len(availability)} report sections contain saved data."
+    )
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "project_id": project_id,
+        "project": _serialize(project),
+        "milestone_1": {
+            "market_analysis": _serialize(market),
+        },
+        "milestone_2": {
+            "risk_assessment": _serialize(risk_assessment),
+            "swot": _serialize(swot),
+            "feasibility": _serialize(feasibility),
+        },
+        "milestone_3": {
+            "recommendations": _serialize(recommendations),
+            "financial_plan": _serialize(financial_plan),
+            "risk_mitigations": _serialize(mitigations),
+            "langchain_agent_analysis": _serialize(agent),
+            "improvement_roadmap": _serialize(roadmap),
+        },
+        "milestone_4": {
+            "what_if_analysis": _serialize(what_if),
+            "early_warning": None,
+            "early_warning_status": (
+                "Not available in the current integrated backend."
+            ),
+        },
+        "data_availability": availability,
+        "executive_summary": executive_summary,
+        "disclaimer": (
+            "This report combines saved project-module outputs. Missing modules are "
+            "reported as unavailable; risk and What-if scores are heuristic indicators, "
+            "not calibrated predictions."
+        ),
+    }
+
+
+def _saved_report_response(record: ComprehensiveReport):
+    return {
+        "report_id": record.id,
+        "project_id": record.project_id,
+        **record.report_data,
+    }
 
 
 @router.get("/projects/{project_id}/report")
@@ -51,6 +250,7 @@ def get_report(project_id: int, db: Session = Depends(get_db)):
             "threats": swot_row.threats,
             "created_at": swot_row.created_at,
         }
+
 
     recommendations = (
         db.query(Recommendation)
@@ -134,3 +334,35 @@ def get_report(project_id: int, db: Session = Depends(get_db)):
             "agent_analysis": "Generated by the LangGraph research, math, and code agents",
         },
     }
+
+
+@router.post("/projects/{project_id}/comprehensive-report", status_code=201)
+def create_comprehensive_report(project_id: int, db: Session = Depends(get_db)):
+    report_data = build_comprehensive_report(project_id, db)
+    record = ComprehensiveReport(project_id=project_id, report_data=report_data)
+    try:
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save the comprehensive report.",
+        ) from exc
+    return _saved_report_response(record)
+
+
+@router.get("/projects/{project_id}/comprehensive-report")
+def get_latest_comprehensive_report(project_id: int, db: Session = Depends(get_db)):
+    if not db.query(Project.id).filter(Project.id == project_id).first():
+        raise HTTPException(status_code=404, detail="Project not found")
+    record = (
+        db.query(ComprehensiveReport)
+        .filter(ComprehensiveReport.project_id == project_id)
+        .order_by(ComprehensiveReport.created_at.desc(), ComprehensiveReport.id.desc())
+        .first()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="No comprehensive report found")
+    return _saved_report_response(record)

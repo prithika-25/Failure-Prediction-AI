@@ -540,6 +540,195 @@ with risk_assessment:
                 st.write(agent_result.get("code_analysis", "No code review returned."))
                 with st.expander("Agent coordination details"):
                     st.json(agent_result.get("coordination_context", {}))
+        st.markdown("---")
+        with st.container(border=True):
+            st.markdown("### What-if analysis")
+            st.caption(
+                "Change project assumptions to compare risk against the latest saved assessment. "
+                "Experience, market validation, and competition are 0-100 estimates; the baseline "
+                "values are assumptions you can adjust."
+            )
+            if risk is None:
+                st.info("Generate a risk assessment before running What-if analysis.")
+            else:
+                project_budget = max(0.0, float(choices[project_id].get("budget") or 0))
+                with st.form(f"what_if_form_{project_id}"):
+                    scenario_name = st.text_input(
+                        "Scenario name",
+                        value="What-if scenario",
+                        max_chars=100,
+                    )
+                    baseline_col, scenario_col = st.columns(2)
+                    with baseline_col:
+                        st.markdown("**Current / baseline assumptions**")
+                        st.metric("Current project budget", f"${project_budget:,.2f}")
+                        baseline_experience = st.slider(
+                            "Current team experience (0=limited, 100=strong)",
+                            0,
+                            100,
+                            50,
+                            key=f"what_if_baseline_experience_{project_id}",
+                        )
+                        baseline_validation = st.slider(
+                            "Current market validation (0=none, 100=strong evidence)",
+                            0,
+                            100,
+                            50,
+                            key=f"what_if_baseline_validation_{project_id}",
+                        )
+                        baseline_competition = st.slider(
+                            "Current competition pressure (0=low, 100=high)",
+                            0,
+                            100,
+                            50,
+                            key=f"what_if_baseline_competition_{project_id}",
+                        )
+                    with scenario_col:
+                        st.markdown("**What-if assumptions**")
+                        scenario_budget = st.number_input(
+                            "Scenario budget",
+                            min_value=0.0,
+                            value=project_budget,
+                            step=1000.0,
+                            key=f"what_if_scenario_budget_{project_id}",
+                        )
+                        scenario_experience = st.slider(
+                            "Scenario team experience",
+                            0,
+                            100,
+                            50,
+                            key=f"what_if_scenario_experience_{project_id}",
+                        )
+                        scenario_validation = st.slider(
+                            "Scenario market validation",
+                            0,
+                            100,
+                            50,
+                            key=f"what_if_scenario_validation_{project_id}",
+                        )
+                        scenario_competition = st.slider(
+                            "Scenario competition pressure",
+                            0,
+                            100,
+                            50,
+                            key=f"what_if_scenario_competition_{project_id}",
+                        )
+                    run_what_if = st.form_submit_button(
+                        "Compare risk scenario",
+                        type="primary",
+                    )
+                if run_what_if:
+                    if not scenario_name.strip():
+                        st.warning("Enter a name for this scenario.")
+                    else:
+                        result = api(
+                            "POST",
+                            f"/projects/{project_id}/what-if",
+                            json={
+                                "scenario_name": scenario_name.strip(),
+                                "scenario_budget": scenario_budget,
+                                "baseline_team_experience": baseline_experience,
+                                "scenario_team_experience": scenario_experience,
+                                "baseline_market_validation": baseline_validation,
+                                "scenario_market_validation": scenario_validation,
+                                "baseline_competition_pressure": baseline_competition,
+                                "scenario_competition_pressure": scenario_competition,
+                            },
+                            timeout=30,
+                        )
+                        if result:
+                            st.session_state[f"what_if_{project_id}"] = result
+                            st.success("What-if scenario calculated and saved.")
+                what_if_result = st.session_state.get(f"what_if_{project_id}") or api(
+                    "GET",
+                    f"/projects/{project_id}/what-if",
+                    allow_404=True,
+                    show_errors=False,
+                )
+                if what_if_result:
+                    result_cols = st.columns(3)
+                    result_cols[0].metric(
+                        "Original risk",
+                        f"{what_if_result['baseline_overall_risk_score']}/100",
+                        what_if_result["baseline_risk_level"],
+                    )
+                    result_cols[1].metric(
+                        "Scenario risk",
+                        f"{what_if_result['scenario_overall_risk_score']}/100",
+                        what_if_result["scenario_risk_level"],
+                    )
+                    result_cols[2].metric(
+                        "Risk score change",
+                        f"{what_if_result['overall_score_change']:+d} points",
+                        what_if_result["impact"],
+                        delta_color="inverse",
+                    )
+                    category_frame = pd.DataFrame([
+                        {
+                            "Category": item["category"],
+                            "Original score": item["original_score"],
+                            "Scenario score": item["scenario_score"],
+                        }
+                        for item in what_if_result.get("category_comparison", [])
+                    ])
+                    if not category_frame.empty:
+                        st.dataframe(category_frame, use_container_width=True, hide_index=True)
+                    st.caption(what_if_result.get("methodology", ""))
+                    st.caption(what_if_result.get("disclaimer", ""))
+
+        st.markdown("---")
+        with st.container(border=True):
+            st.markdown("### Comprehensive assessment report")
+            st.caption(
+                "Create a saved report that combines submitted project information and "
+                "available saved analyses from Milestones 1-4."
+            )
+            if st.button(
+                "Generate comprehensive report",
+                key=f"comprehensive_report_{project_id}",
+                use_container_width=True,
+            ):
+                result = api(
+                    "POST",
+                    f"/projects/{project_id}/comprehensive-report",
+                    timeout=30,
+                )
+                if result:
+                    st.session_state[f"comprehensive_report_{project_id}"] = result
+                    st.success("Comprehensive report generated and saved.")
+            comprehensive_report = (
+                st.session_state.get(f"comprehensive_report_{project_id}")
+                or api(
+                    "GET",
+                    f"/projects/{project_id}/comprehensive-report",
+                    allow_404=True,
+                    show_errors=False,
+                )
+            )
+            if comprehensive_report:
+                for summary_line in comprehensive_report.get("executive_summary", []):
+                    st.write(summary_line)
+                st.markdown("**Included report sections**")
+                availability = comprehensive_report.get("data_availability", {})
+                availability_cols = st.columns(4)
+                for index, (section, ready) in enumerate(availability.items()):
+                    availability_cols[index % len(availability_cols)].markdown(
+                        f"{'✅' if ready else '⬜'} {section.replace('_', ' ').title()}"
+                    )
+                report_json = json.dumps(
+                    comprehensive_report,
+                    indent=2,
+                    ensure_ascii=False,
+                    default=str,
+                )
+                st.download_button(
+                    "Download comprehensive report (JSON)",
+                    data=report_json,
+                    file_name=f"comprehensive_project_report_{project_id}.json",
+                    mime="application/json",
+                    key=f"comprehensive_report_download_{project_id}",
+                )
+                st.caption(comprehensive_report.get("disclaimer", ""))
         risk = get_saved_risk(project_id)
         if risk is None:
             st.caption("Generate a risk assessment before feasibility; the backend derives feasibility from its saved risk score.")
