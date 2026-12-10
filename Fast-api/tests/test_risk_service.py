@@ -107,6 +107,27 @@ class RiskServiceTests(unittest.TestCase):
         self.assertEqual(call["config"]["temperature"], 0.1)
         self.assertEqual(result["overall_risk_score"], 30)
 
+    def test_generate_risk_assessment_uses_gemini_fallback_on_503(self):
+        content = json.dumps({"risks": valid_categories([10, 20, 30, 40, 50])})
+
+        def fake_generate_content(model, contents, config):
+            if model == "gemini-3.8-flash":
+                raise RuntimeError("503 UNAVAILABLE")
+            return SimpleNamespace(text=content)
+
+        fake_client = MagicMock()
+        fake_client.models.generate_content.side_effect = fake_generate_content
+
+        env = {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-3.8-flash"}
+        with patch.dict(os.environ, env, clear=False), patch(
+            "risk_service.genai.Client", return_value=fake_client
+        ):
+            result = generate_risk_assessment(example_project())
+
+        called_models = [call.kwargs["model"] for call in fake_client.models.generate_content.call_args_list]
+        self.assertEqual(called_models[:2], ["gemini-3.8-flash", "gemini-3.5-flash-lite"])
+        self.assertEqual(result["overall_risk_score"], 30)
+
     def test_generate_risk_assessment_uses_openrouter_chat_completions(self):
         content = json.dumps({"risks": valid_categories([10, 20, 30, 40, 50])})
         response_body = json.dumps({

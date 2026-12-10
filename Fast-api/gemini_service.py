@@ -54,18 +54,27 @@ def _strip_json_fences(text):
     return cleaned.strip()
 
 
-def generate_json(prompt):
+def generate_json(prompt, system_instruction=None, temperature=None, client=None):
     """Call Gemini and return a JSON object, trying a fallback model when the first is unavailable."""
-    client = get_gemini_client()
+    client = client or get_gemini_client()
+    config = {"response_mime_type": "application/json"}
+    if system_instruction:
+        config["system_instruction"] = system_instruction
+    if temperature is not None:
+        config["temperature"] = temperature
+
     errors = []
     for model in _model_candidates():
         try:
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
-                config={"response_mime_type": "application/json"},
+                config=config,
             )
-            payload = json.loads(_strip_json_fences(getattr(response, "text", "")))
+            raw_text = getattr(response, "text", "")
+            if not isinstance(raw_text, str) or not raw_text.strip():
+                raise ValueError("Gemini returned an empty or unexpected response.")
+            payload = json.loads(_strip_json_fences(raw_text))
             if not isinstance(payload, dict):
                 raise ValueError("Gemini response was not a JSON object")
             return payload

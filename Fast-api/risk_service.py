@@ -6,6 +6,8 @@ from urllib.request import Request, urlopen
 from dotenv import load_dotenv
 from google import genai
 
+from gemini_service import DEFAULT_GEMINI_MODEL, generate_json
+
 load_dotenv()
 
 RISK_CATEGORIES = (
@@ -26,7 +28,6 @@ class RiskAnalysisError(ValueError):
     """Raised when AI risk analysis cannot produce a valid assessment."""
 
 
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_OPENROUTER_MODEL = "openai/gpt-4o-mini"
 
@@ -234,25 +235,19 @@ def _call_gemini(prompt):
 
     try:
         client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config={
-                "system_instruction": (
-                    "Assess project risks consistently using the supplied rubric. "
-                    "Return only the JSON object requested by the user."
-                ),
-                "temperature": 0.1,
-                "response_mime_type": "application/json",
-            },
+        payload = generate_json(
+            prompt,
+            system_instruction=(
+                "Assess project risks consistently using the supplied rubric. "
+                "Return only the JSON object requested by the user."
+            ),
+            temperature=0.1,
+            client=client,
         )
-        content = response.text
     except Exception as exc:
         raise RiskAnalysisError(f"Gemini risk assessment failed: {exc}") from exc
 
-    if not isinstance(content, str) or not content.strip():
-        raise RiskAnalysisError("Gemini returned an empty or unexpected response.")
-    return content
+    return json.dumps(payload)
 
 
 def _call_openrouter(prompt):

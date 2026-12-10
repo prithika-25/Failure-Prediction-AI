@@ -1,0 +1,124 @@
+[1mdiff --git a/Fast-api/gemini_service.py b/Fast-api/gemini_service.py[m
+[1mindex 4aa9e5f..8544b15 100644[m
+[1m--- a/Fast-api/gemini_service.py[m
+[1m+++ b/Fast-api/gemini_service.py[m
+[36m@@ -54,18 +54,27 @@[m [mdef _strip_json_fences(text):[m
+     return cleaned.strip()[m
+ [m
+ [m
+[31m-def generate_json(prompt):[m
+[32m+[m[32mdef generate_json(prompt, system_instruction=None, temperature=None, client=None):[m
+     """Call Gemini and return a JSON object, trying a fallback model when the first is unavailable."""[m
+[31m-    client = get_gemini_client()[m
+[32m+[m[32m    client = client or get_gemini_client()[m
+[32m+[m[32m    config = {"response_mime_type": "application/json"}[m
+[32m+[m[32m    if system_instruction:[m
+[32m+[m[32m        config["system_instruction"] = system_instruction[m
+[32m+[m[32m    if temperature is not None:[m
+[32m+[m[32m        config["temperature"] = temperature[m
+[32m+[m
+     errors = [][m
+     for model in _model_candidates():[m
+         try:[m
+             response = client.models.generate_content([m
+                 model=model,[m
+                 contents=prompt,[m
+[31m-                config={"response_mime_type": "application/json"},[m
+[32m+[m[32m                config=config,[m
+             )[m
+[31m-            payload = json.loads(_strip_json_fences(getattr(response, "text", "")))[m
+[32m+[m[32m            raw_text = getattr(response, "text", "")[m
+[32m+[m[32m            if not isinstance(raw_text, str) or not raw_text.strip():[m
+[32m+[m[32m                raise ValueError("Gemini returned an empty or unexpected response.")[m
+[32m+[m[32m            payload = json.loads(_strip_json_fences(raw_text))[m
+             if not isinstance(payload, dict):[m
+                 raise ValueError("Gemini response was not a JSON object")[m
+             return payload[m
+[1mdiff --git a/Fast-api/risk_service.py b/Fast-api/risk_service.py[m
+[1mindex e298d03..0d8254c 100644[m
+[1m--- a/Fast-api/risk_service.py[m
+[1m+++ b/Fast-api/risk_service.py[m
+[36m@@ -6,6 +6,8 @@[m [mfrom urllib.request import Request, urlopen[m
+ from dotenv import load_dotenv[m
+ from google import genai[m
+ [m
+[32m+[m[32mfrom gemini_service import DEFAULT_GEMINI_MODEL, generate_json[m
+[32m+[m
+ load_dotenv()[m
+ [m
+ RISK_CATEGORIES = ([m
+[36m@@ -26,7 +28,6 @@[m [mclass RiskAnalysisError(ValueError):[m
+     """Raised when AI risk analysis cannot produce a valid assessment."""[m
+ [m
+ [m
+[31m-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"[m
+ OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"[m
+ DEFAULT_OPENROUTER_MODEL = "openai/gpt-4o-mini"[m
+ [m
+[36m@@ -234,25 +235,19 @@[m [mdef _call_gemini(prompt):[m
+ [m
+     try:[m
+         client = genai.Client(api_key=api_key)[m
+[31m-        response = client.models.generate_content([m
+[31m-            model=model,[m
+[31m-            contents=prompt,[m
+[31m-            config={[m
+[31m-                "system_instruction": ([m
+[31m-                    "Assess project risks consistently using the supplied rubric. "[m
+[31m-                    "Return only the JSON object requested by the user."[m
+[31m-                ),[m
+[31m-                "temperature": 0.1,[m
+[31m-                "response_mime_type": "application/json",[m
+[31m-            },[m
+[32m+[m[32m        payload = generate_json([m
+[32m+[m[32m            prompt,[m
+[32m+[m[32m            system_instruction=([m
+[32m+[m[32m                "Assess project risks consistently using the supplied rubric. "[m
+[32m+[m[32m                "Return only the JSON object requested by the user."[m
+[32m+[m[32m            ),[m
+[32m+[m[32m            temperature=0.1,[m
+[32m+[m[32m            client=client,[m
+         )[m
+[31m-        content = response.text[m
+     except Exception as exc:[m
+         raise RiskAnalysisError(f"Gemini risk assessment failed: {exc}") from exc[m
+ [m
+[31m-    if not isinstance(content, str) or not content.strip():[m
+[31m-        raise RiskAnalysisError("Gemini returned an empty or unexpected response.")[m
+[31m-    return content[m
+[32m+[m[32m    return json.dumps(payload)[m
+ [m
+ [m
+ def _call_openrouter(prompt):[m
+[1mdiff --git a/Fast-api/tests/test_risk_service.py b/Fast-api/tests/test_risk_service.py[m
+[1mindex dd191ba..211ff72 100644[m
+[1m--- a/Fast-api/tests/test_risk_service.py[m
+[1m+++ b/Fast-api/tests/test_risk_service.py[m
+[36m@@ -107,6 +107,27 @@[m [mclass RiskServiceTests(unittest.TestCase):[m
+         self.assertEqual(call["config"]["temperature"], 0.1)[m
+         self.assertEqual(result["overall_risk_score"], 30)[m
+ [m
+[32m+[m[32m    def test_generate_risk_assessment_uses_gemini_fallback_on_503(self):[m
+[32m+[m[32m        content = json.dumps({"risks": valid_categories([10, 20, 30, 40, 50])})[m
+[32m+[m
+[32m+[m[32m        def fake_generate_content(model, contents, config):[m
+[32m+[m[32m            if model == "gemini-3.8-flash":[m
+[32m+[m[32m                raise RuntimeError("503 UNAVAILABLE")[m
+[32m+[m[32m            return SimpleNamespace(text=content)[m
+[32m+[m
+[32m+[m[32m        fake_client = MagicMock()[m
+[32m+[m[32m        fake_client.models.generate_content.side_effect = fake_generate_content[m
+[32m+[m
+[32m+[m[32m        env = {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-3.8-flash"}[m
+[32m+[m[32m        with patch.dict(os.environ, env, clear=False), patch([m
+[32m+[m[32m            "risk_service.genai.Client", return_value=fake_client[m
+[32m+[m[32m        ):[m
+[32m+[m[32m            result = generate_risk_assessment(example_project())[m
+[32m+[m
+[32m+[m[32m        called_models = [call.kwargs["model"] for call in fake_client.models.generate_content.call_args_list][m
+[32m+[m[32m        self.assertEqual(called_models[:2], ["gemini-3.8-flash", "gemini-3.5-flash-lite"])[m
+[32m+[m[32m        self.assertEqual(result["overall_risk_score"], 30)[m
+[32m+[m
+     def test_generate_risk_assessment_uses_openrouter_chat_completions(self):[m
+         content = json.dumps({"risks": valid_categories([10, 20, 30, 40, 50])})[m
+         response_body = json.dumps({[m
