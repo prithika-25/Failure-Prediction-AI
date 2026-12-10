@@ -1,15 +1,19 @@
 import json
 import os
 import unittest
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 from risk_service import (
+    DEFAULT_OPENROUTER_MODEL,
+    OPENROUTER_CHAT_COMPLETIONS_URL,
     RISK_CATEGORIES,
     RiskAnalysisError,
     _risk_band,
-    generate_risk_assessment,
     _validate_risk_response,
+    generate_risk_assessment,
     summarize_risk_assessment,
 )
 
@@ -91,7 +95,7 @@ class RiskServiceTests(unittest.TestCase):
         fake_client = MagicMock()
         fake_client.models.generate_content.return_value = SimpleNamespace(text=content)
 
-        env = {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}
+        env = {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}
         with patch.dict(os.environ, env, clear=False), patch(
             "risk_service.genai.Client", return_value=fake_client
         ) as mocked_client:
@@ -103,21 +107,64 @@ class RiskServiceTests(unittest.TestCase):
         self.assertEqual(call["config"]["temperature"], 0.1)
         self.assertEqual(result["overall_risk_score"], 30)
 
-    def test_generate_risk_assessment_requires_gemini_key(self):
+    def test_generate_risk_assessment_uses_openrouter_chat_completions(self):
+        content = json.dumps({"risks": valid_categories([10, 20, 30, 40, 50])})
+        response_body = json.dumps({
+            "choices": [{"message": {"content": content}}],
+        }).encode("utf-8")
+        fake_response = BytesIO(response_body)
+        fake_response.__enter__ = lambda self: self
+        fake_response.__exit__ = lambda self, exc_type, exc, traceback: False
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}, clear=False), patch(
+            "risk_service.urlopen", return_value=fake_response
+        ) as mocked_urlopen:
+            result = generate_risk_assessment(example_project())
+
+        request = mocked_urlopen.call_args.args[0]
+        request_payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(request.full_url, OPENROUTER_CHAT_COMPLETIONS_URL)
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
+        self.assertEqual(request_payload["model"], DEFAULT_OPENROUTER_MODEL)
+        self.assertEqual(request_payload["temperature"], 0.1)
+        self.assertEqual(result["overall_risk_score"], 30)
+
+    def test_generate_risk_assessment_requires_a_provider_key(self):
         project = SimpleNamespace()
-        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}, clear=False):
-            with self.assertRaisesRegex(RiskAnalysisError, "GEMINI_API_KEY"):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": ""}, clear=False):
+            with self.assertRaisesRegex(RiskAnalysisError, "OPENROUTER_API_KEY or GEMINI_API_KEY"):
                 generate_risk_assessment(project)
 
     def test_generate_risk_assessment_wraps_gemini_errors(self):
         fake_client = MagicMock()
         fake_client.models.generate_content.side_effect = RuntimeError("503 UNAVAILABLE")
 
-        env = {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}
+        env = {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}
         with patch.dict(os.environ, env, clear=False), patch(
             "risk_service.genai.Client", return_value=fake_client
         ):
             with self.assertRaisesRegex(RiskAnalysisError, "Gemini risk assessment failed"):
+                generate_risk_assessment(example_project())
+
+    def test_generate_risk_assessment_rejects_empty_gemini_response(self):
+        fake_client = MagicMock()
+        fake_client.models.generate_content.return_value = SimpleNamespace(text="   ")
+
+        env = {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}
+        with patch.dict(os.environ, env, clear=False), patch(
+            "risk_service.genai.Client", return_value=fake_client
+        ):
+            with self.assertRaisesRegex(RiskAnalysisError, "empty or unexpected response"):
+                generate_risk_assessment(example_project())
+
+    def test_generate_risk_assessment_wraps_openrouter_http_errors(self):
+        error_body = BytesIO(json.dumps({"error": {"message": "Unauthorized"}}).encode("utf-8"))
+        http_err = HTTPError(OPENROUTER_CHAT_COMPLETIONS_URL, 401, "Unauthorized", {}, error_body)
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "bad-key"}, clear=False), patch(
+            "risk_service.urlopen", side_effect=http_err
+        ):
+            with self.assertRaisesRegex(RiskAnalysisError, "OpenRouter risk assessment failed"):
                 generate_risk_assessment(example_project())
 
 
