@@ -144,3 +144,15 @@ class FeasibilityAssessment(Base):
     feasibility_level = Column(String(20))
     explanation = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class EarlyWarningAssessment(Base):
+    __tablename__ = "early_warning_assessments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"))
+    risk_score = Column(Float)
+    risk_level = Column(String(20))
+    features = Column(JSON)
+    top_factors = Column(JSON)
+    explanation = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
