@@ -61,6 +61,8 @@ class MarketAnalysis(Base):
 
     industry_trends = Column(JSON)
 
+    sources = Column(JSON)
+
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now()
@@ -193,16 +195,6 @@ class FeasibilityAssessment(Base):
     explanation = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-
-class ProjectRoadmap(Base):
-    __tablename__ = "project_roadmaps"
-
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
-    roadmap = Column(JSON, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-
-
 class EarlyWarningAssessment(Base):
     __tablename__ = "early_warning_assessments"
 
@@ -213,6 +205,15 @@ class EarlyWarningAssessment(Base):
     features = Column(JSON)
     top_factors = Column(JSON)
     explanation = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProjectRoadmap(Base):
+    __tablename__ = "project_roadmaps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    roadmap = Column(JSON, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

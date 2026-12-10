@@ -150,13 +150,13 @@ def build_comprehensive_report(project_id: int, db: Session):
         "market_analysis": market,
         "swot": swot,
         "risk_assessment": risk_assessment,
-        "early_warning": early_warning,
         "feasibility": feasibility,
         "recommendations": recommendations,
         "mitigations": mitigations,
         "financial_plan": financial_plan,
         "agent_analysis": agent,
         "roadmap": roadmap,
+        "early_warning": early_warning,
         "what_if_analysis": what_if,
     }
     availability = {
@@ -174,7 +174,8 @@ def build_comprehensive_report(project_id: int, db: Session):
         )
     if early_warning:
         executive_summary.append(
-            f"ML early warning score is {early_warning.risk_score}/100 ({early_warning.risk_level})."
+            f"Early warning ML risk score is {early_warning.risk_score}/100 "
+            f"({early_warning.risk_level})."
         )
     if what_if:
         executive_summary.append(
@@ -209,7 +210,9 @@ def build_comprehensive_report(project_id: int, db: Session):
             "what_if_analysis": _serialize(what_if),
             "early_warning": _serialize(early_warning),
             "early_warning_status": (
-                "Available" if early_warning else "Not generated yet."
+                "Available"
+                if early_warning is not None
+                else "No early warning assessment generated yet."
             ),
         },
         "data_availability": availability,
@@ -229,13 +232,11 @@ def _saved_report_response(record: ComprehensiveReport):
         **record.report_data,
     }
 
-
 def _analysis_status(record, generated_at=None):
     return {
         "ready": record is not None,
         "generated_at": generated_at if generated_at is not None else getattr(record, "created_at", None),
     }
-
 
 
 @router.get("/projects/{project_id}/report")
@@ -270,6 +271,7 @@ def get_report(project_id: int, db: Session = Depends(get_db)):
             "threats": swot_row.threats,
             "created_at": swot_row.created_at,
         }
+
 
     recommendations = (
         db.query(Recommendation)
@@ -373,7 +375,6 @@ def get_report(project_id: int, db: Session = Depends(get_db)):
         "early_warning": _analysis_status(early_warning),
         "what_if_analysis": _analysis_status(what_if_record),
     }
-
 
     return {
         "project": project,

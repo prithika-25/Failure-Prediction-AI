@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from database import Base
-from models import Project, RiskAssessment, SuccessPrediction
+from models import EarlyWarningAssessment, Project, RiskAssessment, SuccessPrediction
 from routers.report import (
     create_comprehensive_report,
     get_latest_comprehensive_report,
@@ -152,6 +152,12 @@ class WhatIfAndReportTests(unittest.TestCase):
         self.assertEqual(report["project"]["project_name"], "Sample project")
         self.assertEqual(report["milestone_2"]["risk_assessment"]["overall_risk_score"], 50)
         self.assertIsNone(report["milestone_4"]["what_if_analysis"])
+        self.assertIsNone(report["milestone_4"]["early_warning"])
+        self.assertEqual(
+            report["milestone_4"]["early_warning_status"],
+            "No early warning assessment generated yet.",
+        )
+        self.assertFalse(report["data_availability"]["early_warning"])
         self.assertIn("market_analysis", report["data_availability"])
         self.assertIn("generated_at", report)
         self.assertEqual(
@@ -171,6 +177,27 @@ class WhatIfAndReportTests(unittest.TestCase):
         what_if = report["milestone_4"]["what_if_analysis"]
         self.assertEqual(what_if["scenario_name"], "Lower budget")
         self.assertTrue(report["data_availability"]["what_if_analysis"])
+
+    def test_report_includes_latest_saved_early_warning_result(self):
+        self.db.add(EarlyWarningAssessment(
+            project_id=self.project.id,
+            risk_score=52.5,
+            risk_level="High",
+            features={"budget_adequacy": 2.6, "regulatory_complexity": 3.0},
+            top_factors=[{"factor": "budget_adequacy", "label": "Budget adequacy", "current_rating": 2.6, "possible_reduction": 12.0}],
+            explanation="High risk (score 52.5 out of 100).",
+        ))
+        self.db.commit()
+
+        report = create_comprehensive_report(self.project.id, self.db)
+
+        early_warning = report["milestone_4"]["early_warning"]
+        self.assertIsNotNone(early_warning)
+        self.assertEqual(early_warning["risk_score"], 52.5)
+        self.assertEqual(early_warning["risk_level"], "High")
+        self.assertEqual(report["milestone_4"]["early_warning_status"], "Available")
+        self.assertTrue(report["data_availability"]["early_warning"])
+        self.assertTrue(any("52.5/100" in line for line in report["executive_summary"]))
 
 
 if __name__ == "__main__":
