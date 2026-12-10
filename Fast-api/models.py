@@ -201,3 +201,36 @@ class ProjectRoadmap(Base):
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
     roadmap = Column(JSON, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class EarlyWarningAssessment(Base):
+    __tablename__ = "early_warning_assessments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"))
+    risk_score = Column(Float)
+    risk_level = Column(String(20))
+    features = Column(JSON)
+    top_factors = Column(JSON)
+    explanation = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class WhatIfAnalysis(Base):
+    __tablename__ = "what_if_analyses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    scenario_name = Column(String(100), nullable=False)
+    inputs = Column(JSON, nullable=False)
+    results = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ComprehensiveReport(Base):
+    __tablename__ = "comprehensive_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False, index=True)
+    report_data = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

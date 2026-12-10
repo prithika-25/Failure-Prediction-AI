@@ -9,3 +9,6 @@ langchain>=1.0,<2.0
 langchain-openai>=1.0,<2.0
 langgraph>=1.0,<2.0
 ddgs>=9.0,<10.0
+joblib
+scikit-learn
+pandas

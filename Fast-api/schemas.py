@@ -1,6 +1,6 @@
+from datetime import date
 from pydantic import BaseModel, Field
-from typing import Annotated
-from typing import List, Optional
+from typing import Annotated, List, Literal, Optional
 
 
 
@@ -43,6 +43,23 @@ class AgentAnalysisRequest(BaseModel):
         min_length=1,
         max_length=10,
     )
+
+
+class RoadmapPhaseProgressUpdate(BaseModel):
+    status: Literal["Not started", "In progress", "Complete"]
+    owner: str = Field(default="", max_length=120)
+    due_date: Optional[date] = None
+
+
+class WhatIfAnalysisRequest(BaseModel):
+    scenario_name: str = Field(default="What-if scenario", min_length=1, max_length=100)
+    scenario_budget: float = Field(ge=0, le=1_000_000_000_000)
+    baseline_team_experience: int = Field(default=50, ge=0, le=100)
+    scenario_team_experience: int = Field(default=50, ge=0, le=100)
+    baseline_market_validation: int = Field(default=50, ge=0, le=100)
+    scenario_market_validation: int = Field(default=50, ge=0, le=100)
+    baseline_competition_pressure: int = Field(default=50, ge=0, le=100)
+    scenario_competition_pressure: int = Field(default=50, ge=0, le=100)
 
 
 class BudgetAllocationItem(BaseModel):
