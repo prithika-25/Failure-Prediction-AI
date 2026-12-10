@@ -1,6 +1,6 @@
+from datetime import date
 from pydantic import BaseModel, Field
-from typing import Annotated
-from typing import List, Optional
+from typing import Annotated, List, Literal, Optional
 
 
 
@@ -43,6 +43,12 @@ class AgentAnalysisRequest(BaseModel):
         min_length=1,
         max_length=10,
     )
+
+
+class RoadmapPhaseProgressUpdate(BaseModel):
+    status: Literal["Not started", "In progress", "Complete"]
+    owner: str = Field(default="", max_length=120)
+    due_date: Optional[date] = None
 
 
 class WhatIfAnalysisRequest(BaseModel):

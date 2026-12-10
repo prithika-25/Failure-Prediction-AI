@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -14,6 +16,7 @@ from models import (
 )
 from roadmap_service import generate_improvement_roadmap
 from risk_service import RISK_CATEGORIES
+from schemas import RoadmapPhaseProgressUpdate
 
 router = APIRouter(tags=["Project roadmap"])
 
@@ -92,6 +95,10 @@ def create_project_roadmap(project_id: int, db: Session = Depends(get_db)):
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Roadmap generation failed: {exc}") from exc
 
+    roadmap["phases"] = [
+        {"status": "Not started", "owner": "", "due_date": None, **phase}
+        for phase in roadmap["phases"]
+    ]
     record = ProjectRoadmap(project_id=project_id, roadmap=roadmap)
     try:
         db.add(record)
@@ -101,7 +108,7 @@ def create_project_roadmap(project_id: int, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=500, detail="Could not save the project roadmap.") from exc
 
-    return {"id": record.id, "project_id": project_id, **record.roadmap}
+    return {"id": record.id, "project_id": project_id, "generated_at": record.created_at, **record.roadmap}
 
 
 @router.get("/projects/{project_id}/roadmap")
@@ -115,4 +122,45 @@ def get_project_roadmap(project_id: int, db: Session = Depends(get_db)):
     )
     if record is None:
         raise HTTPException(status_code=404, detail="No improvement roadmap has been generated yet.")
-    return {"id": record.id, "project_id": project_id, **record.roadmap}
+    return {"id": record.id, "project_id": project_id, "generated_at": record.created_at, **record.roadmap}
+
+
+@router.put("/projects/{project_id}/roadmap/phases/{phase_number}/progress")
+def update_roadmap_phase_progress(
+    project_id: int,
+    phase_number: int,
+    progress: RoadmapPhaseProgressUpdate,
+    db: Session = Depends(get_db),
+):
+    _get_project(db, project_id)
+    record = (
+        db.query(ProjectRoadmap)
+        .filter(ProjectRoadmap.project_id == project_id)
+        .order_by(ProjectRoadmap.id.desc())
+        .first()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Generate a roadmap before updating phase progress.")
+
+    updated_roadmap = dict(record.roadmap)
+    phases = [dict(phase) for phase in updated_roadmap.get("phases", [])]
+    phase = next((item for item in phases if item.get("phase_number") == phase_number), None)
+    if phase is None:
+        raise HTTPException(status_code=404, detail="Roadmap phase not found.")
+
+    phase.update(progress.model_dump(mode="json"))
+    updated_roadmap["phases"] = phases
+    updated_roadmap["updated_at"] = datetime.now(timezone.utc).isoformat()
+    record.roadmap = updated_roadmap
+    try:
+        db.commit()
+        db.refresh(record)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not save roadmap phase progress.") from exc
+    return {
+        "project_id": project_id,
+        "roadmap_id": record.id,
+        "phase": phase,
+        "updated_at": updated_roadmap["updated_at"],
+    }

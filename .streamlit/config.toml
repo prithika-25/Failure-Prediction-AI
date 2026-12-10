@@ -1,0 +1,8 @@
+# Colour theme for the Failure Prediction AI frontend.
+[theme]
+base = "light"
+primaryColor = "#E5484D"            # brand red (buttons, active tab, links)
+backgroundColor = "#F3F5FA"         # page background
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14213D"               # navy ink
+font = "sans serif"
