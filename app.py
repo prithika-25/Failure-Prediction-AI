@@ -1167,6 +1167,115 @@ show_html(charts.topbar_html(
 # MAIN pages
 # --------------------------------------------------------------------------- #
 if page == "Command Center":
+    dashboard_css = charts._flat(
+        """
+        <style>
+        [data-testid="stMain"] {
+            align-items: flex-start !important;
+            overflow-x: hidden !important;
+        }
+        [data-testid="stAppViewBlockContainer"],
+        [data-testid="stMainBlockContainer"],
+        .block-container {
+            align-self: stretch !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
+            box-sizing: border-box !important;
+            text-align: left !important;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"],
+        [data-testid="stMainBlockContainer"] [data-testid="stElementContainer"],
+        [data-testid="stMainBlockContainer"] [data-testid="stHtml"],
+        [data-testid="stMainBlockContainer"] [data-testid="stMarkdownContainer"],
+        [data-testid="stMainBlockContainer"] [data-testid="stCaptionContainer"],
+        [data-testid="stMainBlockContainer"] [data-testid="stAlert"],
+        [data-testid="stMainBlockContainer"] [data-testid="stIFrame"],
+        [data-testid="stMainBlockContainer"] iframe {
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {
+            justify-content: flex-start !important;
+            align-items: stretch;
+            flex-wrap: wrap !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stColumn"],
+        [data-testid="stMainBlockContainer"] [data-testid="column"] {
+            min-width: 0 !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stMarkdownContainer"],
+        [data-testid="stMainBlockContainer"] [data-testid="stCaptionContainer"],
+        [data-testid="stMainBlockContainer"] [data-testid="stAlert"],
+        [data-testid="stMainBlockContainer"] h1,
+        [data-testid="stMainBlockContainer"] h2,
+        [data-testid="stMainBlockContainer"] h3,
+        [data-testid="stMainBlockContainer"] h4,
+        [data-testid="stMainBlockContainer"] p,
+        [data-testid="stMainBlockContainer"] .fp-topbar,
+        [data-testid="stMainBlockContainer"] .fp-section,
+        [data-testid="stMainBlockContainer"] .fp-section-sub,
+        [data-testid="stMainBlockContainer"] .fp-kpis,
+        [data-testid="stMainBlockContainer"] .fp-kpi,
+        [data-testid="stMainBlockContainer"] .fp-tile,
+        [data-testid="stMainBlockContainer"] .fp-card,
+        [data-testid="stMainBlockContainer"] .fp-empty {
+            text-align: left !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        [data-testid="stMainBlockContainer"] .fp-kpis {
+            justify-content: start !important;
+        }
+        [data-testid="stMainBlockContainer"] .fp-kpi {
+            min-width: 0 !important;
+        }
+        [data-testid="stMainBlockContainer"] .fp-tile-top,
+        [data-testid="stMainBlockContainer"] .fp-tile-body {
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+        [data-testid="stMainBlockContainer"] .fp-tile .nm,
+        [data-testid="stMainBlockContainer"] .fp-tile .mt,
+        [data-testid="stMainBlockContainer"] .fp-tb-title,
+        [data-testid="stMainBlockContainer"] .fp-tb-sub {
+            overflow-wrap: anywhere;
+        }
+        @media (max-width: 1100px) {
+            [data-testid="stMainBlockContainer"] [data-testid="stColumn"],
+            [data-testid="stMainBlockContainer"] [data-testid="column"] {
+                flex: 1 1 240px !important;
+                min-width: min(100%, 240px) !important;
+            }
+        }
+        @media (max-width: 700px) {
+            [data-testid="stAppViewBlockContainer"],
+            [data-testid="stMainBlockContainer"],
+            .block-container {
+                padding-left: 1rem !important;
+                padding-right: 1rem !important;
+            }
+            [data-testid="stMainBlockContainer"] [data-testid="stColumn"],
+            [data-testid="stMainBlockContainer"] [data-testid="column"] {
+                flex: 1 1 100% !important;
+                min-width: 100% !important;
+            }
+        }
+        </style>
+        """
+    )
+    if hasattr(st, "html"):
+        st.html(dashboard_css)
+    else:
+        st.markdown(dashboard_css, unsafe_allow_html=True)
     total_budget = sum(float(project.get("budget") or 0) for project in rows)
     industries = {project.get("industry") for project in rows if project.get("industry")}
     high_risk_count = sum(
