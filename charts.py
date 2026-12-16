@@ -1083,16 +1083,20 @@ RISK_AREAS = ("Financial", "Market", "Technical", "Operational", "Execution")
 NAV_CSS = """
 #MainMenu,footer,[data-testid="stDecoration"],[data-testid="stToolbar"]{visibility:hidden;height:0;}
 /* Sidebar menu */
-[data-testid="stSidebar"]{background:#0B1F3A;border-right:0;}
-[data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-top:.6rem;}
+[data-testid="stSidebar"]{background:#0B1F3A;border-right:0;text-align:left;}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-top:.6rem;text-align:left;}
+[data-testid="stSidebar"] [data-testid="stHtml"]{width:100%;text-align:left;}
 [data-testid="stSidebar"] label p,[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{color:#B8C5DE;}
-[data-testid="stSidebar"] .stButton>button{width:100%;justify-content:flex-start;text-align:left;background:transparent;border:0;
+[data-testid="stSidebar"] .stButton{width:100%;}
+[data-testid="stSidebar"] .stButton>button{width:100%;justify-content:flex-start!important;text-align:left;background:transparent;border:0;
   color:#C9D5EC;padding:10px 14px;border-radius:12px;font-weight:700;box-shadow:none;}
-[data-testid="stSidebar"] .stButton>button p{color:inherit;text-align:left;margin:0;}
+[data-testid="stSidebar"] .stButton>button>div{width:100%;justify-content:flex-start!important;text-align:left;}
+[data-testid="stSidebar"] .stButton>button>div>span{justify-content:flex-start!important;text-align:left;}
+[data-testid="stSidebar"] .stButton>button [data-testid="stMarkdownContainer"],[data-testid="stSidebar"] .stButton>button p{color:inherit;text-align:left;margin:0;}
 [data-testid="stSidebar"] .stButton>button [data-testid="stIconMaterial"],[data-testid="stSidebar"] .stButton>button span{color:inherit;}
 [data-testid="stSidebar"] .stButton>button:hover{background:#15305A;color:#fff;}
 [data-testid="stSidebar"] .stButton>button[kind="primary"],[data-testid="stSidebar"] .stButton>button[data-testid="stBaseButton-primary"]{
-  background:rgba(229,72,77,.20);color:#fff;border-left:4px solid #E5484D;border-radius:4px 12px 12px 4px;}
+  background:rgba(229,72,77,.20);color:#fff;border-left:4px solid #E5484D;padding-left:10px;border-radius:4px 12px 12px 4px;}
 [data-testid="stSidebar"] [data-baseweb="select"]>div{background:#12294D;border:1px solid #2A4375;}
 [data-testid="stSidebar"] [data-baseweb="select"] *{color:#fff;fill:#fff;}
 [data-testid="stSidebar"] hr{border-color:#1E3560;}
@@ -1100,7 +1104,7 @@ NAV_CSS = """
 .fp-sb-mark{width:42px;height:42px;border-radius:12px;background:#E5484D;display:flex;align-items:center;justify-content:center;flex:0 0 42px;}
 .fp-sb-name{font-family:var(--fp-font);font-weight:800;color:#fff;font-size:1.05rem;line-height:1.15;letter-spacing:-.02em;}
 .fp-sb-sub{color:#8EA2C6;font-size:.78rem;font-weight:600;margin-top:2px;}
-.fp-sb-label{color:#8EA2C6;font-size:.8rem;font-weight:700;margin:14px 8px 6px;}
+.fp-sb-label{color:#8EA2C6;font-size:.8rem;font-weight:700;margin:14px 8px 6px;text-align:left;}
 .fp-sb-card{background:#12294D;border:1px solid #223C6B;border-radius:14px;padding:12px 14px;margin:8px 0;}
 .fp-sb-card .n{color:#fff;font-weight:800;font-size:.95rem;font-family:var(--fp-font);}
 .fp-sb-card .m{color:#8EA2C6;font-size:.78rem;margin-top:2px;}
