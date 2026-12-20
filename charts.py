@@ -25,7 +25,8 @@ NAVY = "#0B1F3A"      # hero + dark surfaces
 INK = "#14213D"       # primary text
 MUTED = "#5C6B88"     # secondary text
 LINE = "#E2E7F1"      # borders
-SURFACE = "#F3F5FA"   # page background
+SURFACE = "#F3F5FA"   # dashboard page background
+PAGE_SURFACE = "#DCEEFF"  # soft light blue background for pages outside the dashboard
 BRAND = "#E5484D"     # signal red, taken from the project logo
 
 # Risk scale: green -> amber -> red. Text variants are darker for contrast on white.
@@ -1101,7 +1102,7 @@ NAV_CSS = """
 [data-testid="stSidebar"] [data-baseweb="select"] *{color:#fff;fill:#fff;}
 [data-testid="stSidebar"] hr{border-color:#1E3560;}
 .fp-sb-brand{display:flex;align-items:center;gap:12px;padding:6px 8px 14px;}
-.fp-sb-mark{width:42px;height:42px;border-radius:12px;background:#E5484D;display:flex;align-items:center;justify-content:center;flex:0 0 42px;}
+.fp-sb-mark{width:42px;height:42px;border-radius:12px;background:#12294D;border:1px solid #2A4375;display:flex;align-items:center;justify-content:center;flex:0 0 42px;}
 .fp-sb-name{font-family:var(--fp-font);font-weight:800;color:#fff;font-size:1.05rem;line-height:1.15;letter-spacing:-.02em;}
 .fp-sb-sub{color:#8EA2C6;font-size:.78rem;font-weight:600;margin-top:2px;}
 .fp-sb-label{color:#8EA2C6;font-size:.8rem;font-weight:700;margin:14px 8px 6px;text-align:left;}
@@ -1147,6 +1148,12 @@ NAV_CSS = """
 .fp-next p{margin:6px 0 0;color:#33415C;font-size:.93rem;line-height:1.5;}
 """
 GLOBAL_CSS += NAV_CSS
+
+PAGE_SURFACE_CSS = _flat(f"""
+:root{{--fp-page-surface:{PAGE_SURFACE};}}
+html,body,.stApp,[data-testid="stApp"],[data-testid="stAppViewContainer"],[data-testid="stMain"],[data-testid="stMainBlockContainer"],[data-testid="stBottom"],section.main{{background:var(--fp-page-surface)!important;background-color:var(--fp-page-surface)!important;}}
+[data-testid="stHeader"]{{background:rgba(220,238,255,.95)!important;}}
+""")
 
 _LOGO_SVG = ("<svg width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"
              "<path d='M12 3 21 8v8l-9 5-9-5V8z'/><path d='M12 8l5 3v4l-5 3-5-3v-4z' opacity='.6'/><circle cx='12' cy='13' r='1.4' fill='#fff'/></svg>")
