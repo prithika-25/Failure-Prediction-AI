@@ -25,8 +25,8 @@ NAVY = "#0B1F3A"      # hero + dark surfaces
 INK = "#14213D"       # primary text
 MUTED = "#5C6B88"     # secondary text
 LINE = "#E2E7F1"      # borders
-SURFACE = "#F3F5FA"   # dashboard page background
-PAGE_SURFACE = "#DCEEFF"  # soft light blue background for pages outside the dashboard
+SURFACE = "#F1F4FB"   # dashboard page background (Lavender Blue)
+PAGE_SURFACE = "#F1F4FB"  # lavender blue main content background
 BRAND = "#E5484D"     # signal red, taken from the project logo
 
 # Risk scale: green -> amber -> red. Text variants are darker for contrast on white.
@@ -173,12 +173,13 @@ _FONT_URL = "https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;8
 GLOBAL_CSS = """
 @import url('""" + _FONT_URL + """');
 :root{
-  --fp-ink:#14213D; --fp-muted:#5C6B88; --fp-line:#E2E7F1; --fp-surface:#F3F5FA; --fp-brand:#E5484D; --fp-navy:#0B1F3A;
+  --fp-ink:#14213D; --fp-muted:#5C6B88; --fp-line:#E2E7F1; --fp-surface:#F1F4FB; --fp-brand:#E5484D; --fp-navy:#0B1F3A;
   --fp-low:#1AA37A; --fp-med:#F2A93B; --fp-high:#E5484D; --fp-sky:#2F8FE5; --fp-indigo:#4F5BD5;
   --fp-font:'Manrope','Segoe UI',system-ui,-apple-system,sans-serif;
 }
-.stApp{background:var(--fp-surface);}
-[data-testid="stHeader"]{background:rgba(243,245,250,.92);}
+html,body,.stApp,[data-testid="stApp"],[data-testid="stAppViewContainer"],[data-testid="stMain"],section.main{background:linear-gradient(180deg,#F1F4FB 0%,#EAEEF9 100%) fixed!important;background-color:#F1F4FB!important;}
+[data-testid="stAppViewBlockContainer"],[data-testid="stMainBlockContainer"],[data-testid="stBottom"]{background:transparent!important;}
+[data-testid="stHeader"]{background:transparent!important;}
 .block-container{max-width:1440px;padding-top:1.4rem;padding-bottom:3rem;}
 h1,h2,h3,h4{font-family:var(--fp-font);color:var(--fp-ink);letter-spacing:-.02em;font-weight:800;}
 h3{font-size:1.3rem;} h4{font-size:1.05rem;}
@@ -1151,8 +1152,9 @@ GLOBAL_CSS += NAV_CSS
 
 PAGE_SURFACE_CSS = _flat(f"""
 :root{{--fp-page-surface:{PAGE_SURFACE};}}
-html,body,.stApp,[data-testid="stApp"],[data-testid="stAppViewContainer"],[data-testid="stMain"],[data-testid="stMainBlockContainer"],[data-testid="stBottom"],section.main{{background:var(--fp-page-surface)!important;background-color:var(--fp-page-surface)!important;}}
-[data-testid="stHeader"]{{background:rgba(220,238,255,.95)!important;}}
+html,body,.stApp,[data-testid="stApp"],[data-testid="stAppViewContainer"],[data-testid="stMain"],section.main{{background:linear-gradient(180deg,#F1F4FB 0%,#EAEEF9 100%) fixed!important;background-color:var(--fp-page-surface)!important;}}
+[data-testid="stAppViewBlockContainer"],[data-testid="stMainBlockContainer"],[data-testid="stBottom"]{{background:transparent!important;}}
+[data-testid="stHeader"]{{background:transparent!important;}}
 """)
 
 _LOGO_SVG = ("<svg width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"

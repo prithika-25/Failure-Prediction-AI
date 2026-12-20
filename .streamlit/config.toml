@@ -2,7 +2,7 @@
 [theme]
 base = "light"
 primaryColor = "#E5484D"            # brand red (buttons, active tab, links)
-backgroundColor = "#F3F5FA"         # page background
+backgroundColor = "#F1F4FB"         # page background
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#14213D"               # navy ink
 font = "sans serif"
