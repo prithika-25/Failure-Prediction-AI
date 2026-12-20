@@ -276,11 +276,11 @@ def printable_report_html(report):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(str(project_name))} report</title>
 <style>
-body{{font:16px/1.55 Arial,sans-serif;color:#1d2a3a;max-width:900px;margin:2rem auto;padding:0 1rem}}
-h1,h2{{color:#16345a}} section{{border:1px solid #d8e0eb;border-radius:10px;padding:1rem 1.25rem;margin:1rem 0;break-inside:avoid}}
+body{{font:16px/1.55 Arial,sans-serif;color:#1d2a3a;background:#dceeff;max-width:900px;margin:2rem auto;padding:0 1rem}}
+h1,h2{{color:#16345a}} section{{background:#fff;border:1px solid #d8e0eb;border-radius:10px;padding:1rem 1.25rem;margin:1rem 0;break-inside:avoid}}
 dt{{font-weight:700;margin-top:.6rem}} dd{{margin-left:0}} p{{margin:.35rem 0}} li{{margin:.25rem 0}}
 .print{{padding:.65rem 1rem;border:0;border-radius:7px;background:#1d4ed8;color:white;font-size:1rem;cursor:pointer}}
-@media print{{body{{max-width:none;margin:0;padding:0}}.print{{display:none}}section{{border-color:#aaa;box-shadow:none}}}}
+@media print{{body{{background:#fff;max-width:none;margin:0;padding:0}}.print{{display:none}}section{{border-color:#aaa;box-shadow:none}}}}
 </style></head><body>
 <button class="print" onclick="window.print()">Print or save as PDF</button>
 <h1>{escape(str(project_name))}</h1><p>Comprehensive Project Assessment Report</p>{rendered_sections}
@@ -1117,7 +1117,7 @@ def _pick_project():
 # Left sidebar navigation
 # --------------------------------------------------------------------------- #
 with st.sidebar:
-    show_html(charts.sidebar_brand_html())
+    st.markdown(charts.sidebar_brand_html(), unsafe_allow_html=True)
     for group_title, group_items in NAV_GROUPS:
         show_html(charts.sidebar_label_html(group_title))
         for page_name, page_icon, _ in group_items:
@@ -1166,6 +1166,9 @@ show_html(charts.topbar_html(
 # --------------------------------------------------------------------------- #
 # MAIN pages
 # --------------------------------------------------------------------------- #
+if page != "Command Center":
+    st.markdown(f"<style>{charts.PAGE_SURFACE_CSS}</style>", unsafe_allow_html=True)
+
 if page == "Command Center":
     dashboard_css = charts._flat(
         """
