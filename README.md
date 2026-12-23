@@ -1,118 +1,107 @@
-# Failure Prediction AI - Startup and Project Risk Analyzer
+# Failure Prediction AI: Startup & Project Risk Analyzer
 
-This repository contains the Streamlit frontend and FastAPI backend. The backend stores project data in SQLite by default for local development, and also supports PostgreSQL via `DATABASE_URL`.
+Failure Prediction AI is a decision-support platform for startups, student projects and hackathon ideas. A user submits an idea, and the system analyses the market, scores the risks, builds a SWOT and feasibility view, suggests how to reduce the risks, and gives an early warning when the project is likely to fail.
 
-## Run locally on Windows
+It was built as a four-member team project, delivered in four milestones.
 
-From the repository root, create an environment and install backend plus frontend dependencies:
+
+| Milestone | What it delivers |
+|---|---|
+| 1. Project and market | Project submission, market and competitor analysis, storage in PostgreSQL |
+| 2. What could go wrong | Risk scoring (five categories), success probability, SWOT analysis, feasibility assessment |
+| 3. Prevent or reduce | Recommendations, mitigation strategies, improvement roadmap, financial planning, LangGraph research, math and code-review agents |
+| 4. Early warning | Machine learning failure-risk prediction with an explanation of the main drivers, results dashboard |
+
+## Tech stack
+
+- **Backend:** Python, FastAPI, Uvicorn, Pydantic
+- **Database:** PostgreSQL with SQLAlchemy
+- **AI:** Google Gemini API (`gemini-3.5-flash-lite`), LangGraph agents
+- **Machine learning:** scikit-learn, pandas, NumPy, joblib
+- **Frontend:** Streamlit
+- **Workflow:** Git and GitHub, with one branch per member and pull-request reviews
+
+## How it works
+
+```
+Streamlit frontend  ->  FastAPI backend  ->  Gemini API / ML model
+                              |
+                         PostgreSQL (every table links to projects by project_id)
+```
+
+1. A project is submitted and saved.
+2. The market analysis, risk assessment, SWOT and feasibility are generated and saved against the project.
+3. Mitigation strategies (for high-priority risks), the improvement roadmap and the other Milestone 3 outputs are built on top of those results.
+4. The early warning model predicts a risk score and level (Low, Moderate, High or Critical) and explains the top drivers.
+
+## Getting started
+
+**Requirements:** Python 3.11, PostgreSQL, a Gemini API key.
+
+1. Clone the repository and open the folder that contains `main.py`.
+2. Create and activate a virtual environment:
+   ```powershell
+   python -m venv venv
+   .\venv\Scripts\Activate.ps1
+   ```
+3. Install the dependencies:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+4. Create a PostgreSQL database, then copy `.env.example` to `.env` and fill it in:
+   ```
+   DATABASE_URL=postgresql+psycopg2://user:password@localhost:5432/failure_prediction
+   GEMINI_API_KEY=your_gemini_api_key
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   ```
+   If your password contains special characters, URL-encode them (for example `@` becomes `%40`).
+5. Create the dataset and train the early warning model:
+   ```powershell
+   python ml/generate_dataset.py
+   python ml/train_model.py
+   ```
+6. Start the backend (tables are created on startup):
+   ```powershell
+   python -m uvicorn main:app --reload
+   ```
+   Interactive API docs: http://127.0.0.1:8000/docs
+7. In a second terminal, start the frontend:
+   ```powershell
+   streamlit run app.py
+   ```
+
+## Main API endpoints
+
+The full, current list is in the Swagger docs at `/docs`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST, GET | `/projects` | Submit and list projects |
+| POST, GET | `/projects/{id}/market-analysis` | Market and competitor analysis |
+| POST, GET | `/projects/{id}/risk-assessment` | Risk scores and success probability |
+| POST, GET | `/projects/{id}/swot` | SWOT analysis |
+| POST, GET | `/projects/{id}/feasibility` | Feasibility score and level |
+| POST, GET | `/projects/{id}/mitigation` | Mitigation strategies for high-priority risks |
+| GET | `/projects/{id}/roadmap` | Improvement roadmap |
+| POST, GET | `/projects/{id}/early-warning` | ML risk level with explanation |
+
+## Testing
 
 ```powershell
-py -m venv .venv
-./.venv/Scripts/Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item Fast-api/.env.example Fast-api/.env
+python -m unittest tests.test_risk_service -v
 ```
 
-Configure environment variables in `Fast-api/.env` (keep this file private and do not commit it):
 
-- `DATABASE_URL`: SQLite URL for local development (`sqlite:///./risk_engine.db`) or a PostgreSQL connection URL before starting the FastAPI application in production.
-- `GEMINI_API_KEY`: Required for market analysis, SWOT, strategic recommendations, risk mitigation, improvement roadmap, and Gemini-based risk scoring / financial planning / agent execution.
-- `GEMINI_MODEL`: Optional Gemini model override (defaults to `gemini-3.5-flash-lite` with fallback support in `gemini_service.py`).
-- `OPENROUTER_API_KEY`: Optional OpenRouter key; when configured, risk scoring, financial planning, and LangChain agents can use OpenRouter.
-- `OPENROUTER_MODEL`: Optional OpenRouter model override (defaults to `openai/gpt-4o-mini`).
+### My contribution (Preethi)
 
-Note: The Milestone 4 Early Warning ML module (`Fast-api/early_warning_service.py`) loads `Fast-api/ml/failure_model.pkl` using `joblib`, `pandas`, and `scikit-learn`. Ensure those packages are installed when running Early Warning predictions.
+- **SWOT analysis:** Gemini-generated strengths, weaknesses, opportunities and threats, grounded in the project and market data and validated before saving.
+- **Feasibility assessment:** a rule-based score (100 minus the overall risk score) with a level and an explanation.
+- **Mitigation strategies:** selects the high-priority risks, asks Gemini for a strategy, action steps and expected outcome for each, and stores them in the database.
+- **Improvement roadmap:** a phased plan built from the risk, SWOT, feasibility and mitigation results.
+- **Early warning system:** a machine learning model trained on a generated dataset of 5,000 projects. It predicts a 0 to 100 risk score from seven factors, classifies it into a level, and explains the top drivers.
 
-In Terminal 1, start the backend:
+## Notes
 
-```powershell
-./.venv/Scripts/Activate.ps1
-cd Fast-api
-python -m uvicorn main:app --reload
-```
-
-In Terminal 2, from the repository root, start the frontend:
-
-```powershell
-./.venv/Scripts/Activate.ps1
-streamlit run app.py
-```
-
-Open the Streamlit URL shown in the terminal, usually `http://localhost:8501`. The frontend uses `http://localhost:8000` for the API by default. Set `API_URL` if the backend runs elsewhere. FastAPI interactive docs are at `http://localhost:8000/docs`.
-
-## Project workflow
-
-1. Submit a startup or project from **New submission** (`POST /projects` or `POST /startups`).
-2. In **Risk Assessment**, select the project and generate market and competitor analysis, five-category risk assessment, and SWOT.
-3. Generate feasibility after risk assessment has been saved. The feasibility endpoint derives its score from that risk assessment.
-4. Generate strategic recommendations after SWOT, then generate a financial plan with an ordered business strategy, budget allocation, cost reduction, funding, revenue, expansion, and growth suggestions.
-5. Use **Research, math and code agents** to research the project, evaluate supplied calculations, and statically review a code sample. Their latest result is saved with the project and appears again after refresh.
-6. Generate risk mitigation after risk scoring. The endpoint selects high-priority risks, asks Gemini for mitigation strategies, and stores the strategies for the project.
-7. Generate the improvement roadmap after risk assessment, SWOT, feasibility, and mitigation are available. The roadmap is saved with the project and shown in the project report.
-8. Run **Early Warning** (`POST /projects/{project_id}/early-warning`) after risk assessment to compute an ML-based failure risk score, risk level (`Low`, `Moderate`, `High`, `Critical`), derived feature ratings, top risk drivers, and an explanation.
-9. Use **What-if analysis** (`POST /projects/{project_id}/what-if`) to compare the saved risk assessment against alternative budget, team-experience, market-validation, and competition assumptions.
-10. Generate a **Comprehensive Report** (`POST /projects/{project_id}/comprehensive-report`) to save a snapshot of available Milestone 1–4 outputs (downloadable as JSON).
-
-Market analysis, SWOT, strategic recommendations, risk mitigation, and improvement roadmap use `GEMINI_API_KEY`. Risk scoring uses Gemini by default and switches to OpenRouter when `OPENROUTER_API_KEY` is configured. Financial planning and the LangChain agents also support either provider; agents prefer OpenRouter when configured and otherwise use Gemini through its OpenAI-compatible endpoint. The research, math, and code agents are sequenced with LangGraph. Missing keys are reported by the API; the frontend does not substitute mock results.
-
-The risk service calculates success probability as 100 minus the overall risk score. This is a demo estimate, not a calibrated forecast or trained prediction model. Feasibility is a rule-based screening indicator, not a complete feasibility study.
-
-## Market and competitor analysis
-
-The backend generates structured market intelligence for an existing project with:
-
-```text
-POST /projects/{project_id}/market-analysis
-GET  /projects/{project_id}/market-analysis
-```
-
-Each generated analysis stores:
-
-- market overview and target customers;
-- opportunities, challenges, and industry trends as structured items;
-- competitor profiles with product, website, target segments, pricing, strengths, weaknesses, and differentiators;
-- evidence labels (`verified`, `estimate`, or `assumption`) and traceable source names and URLs.
-
-The endpoint rejects invalid or incomplete model output before it is persisted.
-
-## Milestone 4 features
-
-### Early Warning System (Member 2)
-
-```text
-POST /projects/{project_id}/early-warning
-GET  /projects/{project_id}/early-warning
-```
-
-Requires a saved risk assessment. Maps the five saved risk categories into seven model features (`budget_adequacy`, `market_validation`, `technical_readiness`, `team_experience`, `resource_availability`, `competition_intensity`, and `regulatory_complexity`), predicts a 0–100 risk score using the trained model at `Fast-api/ml/failure_model.pkl`, classifies the risk level (`Low`, `Moderate`, `High`, `Critical`), identifies the top three risk-reducing factors, and stores the explanation in `early_warning_assessments`.
-
-### What-if Analysis and Comprehensive Reports (Member 3)
-
-```text
-POST /projects/{project_id}/what-if
-GET  /projects/{project_id}/what-if
-POST /projects/{project_id}/comprehensive-report
-GET  /projects/{project_id}/comprehensive-report
-```
-
-What-if analysis requires a saved five-category risk assessment. It applies documented, bounded heuristic adjustments to the saved Financial, Market, Operational, and Execution category scores; Technical risk remains unchanged. It is a deterministic scenario comparison, not a new AI prediction. The comprehensive report assembles saved module results across Milestones 1–4 without calling an AI provider and reports unavailable sections explicitly.
-
-## API endpoints
-
-- `GET /` — Health check
-- `POST /projects` and `GET /projects` — Create and list projects
-- `GET /projects/{project_id}` — Get project details
-- `POST /startups` and `GET /startups` — Create and list startups
-- `POST` and `GET /projects/{project_id}/market-analysis` — Market and competitor analysis
-- `POST` and `GET /projects/{project_id}/swot` — SWOT analysis
-- `POST` and `GET /projects/{project_id}/risk-assessment` — Five-category risk assessment and scoring
-- `POST` and `GET /projects/{project_id}/feasibility` — Feasibility assessment
-- `POST` and `GET /projects/{project_id}/recommendations` — Strategic recommendations
-- `POST` and `GET /projects/{project_id}/financial-plan` — Financial planning and growth recommendations
-- `POST` and `GET /projects/{project_id}/agent-analysis` — LangGraph research, math, and code agents
-- `POST` and `GET /projects/{project_id}/mitigation` — Risk mitigation strategies
-- `POST` and `GET /projects/{project_id}/roadmap` — Project improvement roadmap
-- `POST` and `GET /projects/{project_id}/early-warning` — ML-based early warning assessment
-- `POST` and `GET /projects/{project_id}/what-if` — Deterministic What-if scenario analysis
-- `GET /projects/{project_id}/report` — Aggregated project report
-- `POST` and `GET /projects/{project_id}/comprehensive-report` — Saved Milestone 1–4 comprehensive report snapshot
+- The early warning model is trained on generated data, so its accuracy shows how well it reproduces the scoring rules, not how well it predicts real project outcomes. Retraining on real outcomes is the way to improve it.
+- Never commit `.env` or any API key.
+- Tables are created only when they don't exist. If you pull an update and see a "column does not exist" error, drop the affected table (or use a fresh database) and restart the app.
