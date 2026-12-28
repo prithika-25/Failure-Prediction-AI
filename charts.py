@@ -1193,7 +1193,8 @@ def topbar_html(title, subtitle="", project_name=None, online=True):
     chips = ""
     if project_name:
         chips += f"<span class='fp-tb-chip'>Project: {_t(project_name)}</span>"
-    chips += f"<span class='fp-tb-chip {'live' if online else 'down'}'>{'Backend online' if online else 'Backend offline'}</span>"
+    if not online:
+        chips += "<span class='fp-tb-chip down'>Backend offline</span>"
     return _flat(f"<div class='fp-topbar'><div><div class='fp-tb-title'>{_t(title)}</div>"
                  f"<div class='fp-tb-sub'>{_t(subtitle)}</div></div><div class='fp-tb-right'>{chips}</div></div>")
 
