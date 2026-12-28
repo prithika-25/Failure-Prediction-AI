@@ -5,12 +5,15 @@ from sqlalchemy.orm import Session
 from agent_service import (
     AgentAnalysisError,
     CalculationError,
+    chat_code,
+    chat_math,
+    chat_research,
     run_project_agents,
 )
 from database import get_db
 from models import MarketAnalysis, Project, ProjectAgentAnalysis, RiskAssessment, SuccessPrediction
 from risk_service import RISK_CATEGORIES, summarize_risk_assessment
-from schemas import AgentAnalysisRequest
+from schemas import AgentAnalysisRequest, AgentChatRequest
 
 router = APIRouter(tags=["Project agents"])
 
@@ -120,3 +123,48 @@ def get_latest_agent_analysis(project_id: int, db: Session = Depends(get_db)):
     if record is None:
         raise HTTPException(status_code=404, detail="No agent analysis found")
     return {"analysis_id": record.id, "project_id": project_id, **record.analysis}
+
+# --------------------------------------------------------------------------- #
+# Single-agent chats (one conversation per agent, kept in the frontend session)
+# --------------------------------------------------------------------------- #
+def _run_chat(agent_function, project_id: int, request: AgentChatRequest, db: Session):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    market = (
+        db.query(MarketAnalysis)
+        .filter(MarketAnalysis.project_id == project_id)
+        .order_by(MarketAnalysis.id.desc())
+        .first()
+    )
+
+    try:
+        reply = agent_function(
+            project,
+            _market_context(market),
+            _latest_risk_context(db, project_id),
+            request.message,
+            [turn.model_dump() for turn in request.history],
+        )
+    except CalculationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AgentAnalysisError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return {"project_id": project_id, "reply": reply}
+
+
+@router.post("/projects/{project_id}/agents/research")
+def chat_with_research_agent(project_id: int, request: AgentChatRequest, db: Session = Depends(get_db)):
+    return _run_chat(chat_research, project_id, request, db)
+
+
+@router.post("/projects/{project_id}/agents/math")
+def chat_with_math_agent(project_id: int, request: AgentChatRequest, db: Session = Depends(get_db)):
+    return _run_chat(chat_math, project_id, request, db)
+
+
+@router.post("/projects/{project_id}/agents/code")
+def chat_with_code_agent(project_id: int, request: AgentChatRequest, db: Session = Depends(get_db)):
+    return _run_chat(chat_code, project_id, request, db)

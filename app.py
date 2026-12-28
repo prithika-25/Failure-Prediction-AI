@@ -2073,48 +2073,133 @@ elif page == "Agent Analysis":
     if project_id is not None:
         show_project_notice(project_id)
         st.markdown("### Research, math and code agents")
-        st.caption("The LangGraph agents research public sources, evaluate supplied arithmetic expressions, and statically review the code sample. Code is not executed.")
-        with st.form(f"agent_analysis_form_{project_id}"):
-            code_sample = st.text_area(
-                "Code sample to review *",
-                height=160,
-                max_chars=20000,
-                placeholder="Paste a source snippet for static review.",
-            )
-            calculations_text = st.text_area(
-                "Arithmetic calculations (one expression per line) *",
-                height=90,
-                max_chars=1600,
-                placeholder="10000 * 12\n50000 / 1000",
-            )
-            run_agents = st.form_submit_button("Run project agents", type="primary")
+        st.caption("Chat with each agent separately, or run all three together. Code is never executed.")
 
-        if run_agents:
-            calculations = [line.strip() for line in calculations_text.splitlines() if line.strip()]
-            if not code_sample.strip():
-                st.warning("Add a code sample for the code analysis agent.")
-            elif not calculations:
-                st.warning("Add at least one arithmetic expression for the math agent.")
-            elif len(calculations) > 10:
-                st.warning("Enter no more than 10 arithmetic expressions.")
+        AGENT_CHATS = {
+            "research": {
+                "label": "Research agent",
+                "hint": "Ask about the market, competitors or trends. The agent searches public sources.",
+                "placeholder": "e.g. Who are the main competitors in this market?",
+                "height": 100,
+                "max_chars": 1600,
+            },
+            "math": {
+                "label": "Math agent",
+                "hint": "Enter arithmetic expressions, one per line (up to 10). The agent calculates them exactly and explains what they mean for the project. You can also ask a follow-up question.",
+                "placeholder": "10000 * 12\n50000 / 1000",
+                "height": 100,
+                "max_chars": 1600,
+            },
+            "code": {
+                "label": "Code review agent",
+                "hint": "Paste code for a static review, then ask follow-up questions about it. Code is never executed.",
+                "placeholder": "Paste a source snippet for static review.",
+                "height": 180,
+                "max_chars": 20000,
+            },
+        }
+
+        def agent_chat(agent):
+            config = AGENT_CHATS[agent]
+            history_key = f"agent_chat_{agent}_{project_id}"
+            history = st.session_state.setdefault(history_key, [])
+            st.caption(config["hint"])
+            history_box = st.container()
+
+            with st.form(f"agent_chat_form_{agent}_{project_id}", clear_on_submit=True):
+                message = st.text_area(
+                    f"Message to the {config['label'].lower()}",
+                    height=config["height"],
+                    max_chars=config["max_chars"],
+                    placeholder=config["placeholder"],
+                )
+                send_col, clear_col = st.columns(2)
+                sent = send_col.form_submit_button("Send", type="primary")
+                cleared = clear_col.form_submit_button("Clear chat")
+
+            if cleared:
+                history.clear()
+            elif sent:
+                text = message.strip()
+                lines = [line for line in text.splitlines() if line.strip()]
+                if not text:
+                    st.warning("Type a message first.")
+                elif agent == "math" and len(lines) > 10:
+                    st.warning("Enter no more than 10 lines.")
+                else:
+                    with st.spinner(f"{config['label']} is working..."):
+                        result = api(
+                            "POST",
+                            f"/projects/{project_id}/agents/{agent}",
+                            json={"message": text, "history": history[-10:]},
+                            timeout=240,
+                        )
+                    if result:
+                        history.append({"role": "user", "content": text})
+                        history.append({"role": "assistant", "content": result.get("reply", "")})
+
+            with history_box:
+                if not history:
+                    st.info(f"No messages yet. Start a chat with the {config['label'].lower()} below.")
+                for turn in history:
+                    with st.chat_message(turn["role"]):
+                        if turn["role"] == "user" and agent in ("math", "code"):
+                            st.code(turn["content"], language=None)
+                        else:
+                            st.markdown(turn["content"])
+
+        tab_research, tab_math, tab_code, tab_all = st.tabs(
+            ["Research agent", "Math agent", "Code review agent", "Run all agents"]
+        )
+        with tab_research:
+            agent_chat("research")
+        with tab_math:
+            agent_chat("math")
+        with tab_code:
+            agent_chat("code")
+
+        with tab_all:
+            st.caption("Runs research, math and code review together. This is the analysis saved to the project report.")
+            with st.form(f"agent_analysis_form_{project_id}"):
+                code_sample = st.text_area(
+                    "Code sample to review *",
+                    height=160,
+                    max_chars=20000,
+                    placeholder="Paste a source snippet for static review.",
+                )
+                calculations_text = st.text_area(
+                    "Arithmetic calculations (one expression per line) *",
+                    height=90,
+                    max_chars=1600,
+                    placeholder="10000 * 12\n50000 / 1000",
+                )
+                run_agents = st.form_submit_button("Run project agents", type="primary")
+
+            if run_agents:
+                calculations = [line.strip() for line in calculations_text.splitlines() if line.strip()]
+                if not code_sample.strip():
+                    st.warning("Add a code sample for the code analysis agent.")
+                elif not calculations:
+                    st.warning("Add at least one arithmetic expression for the math agent.")
+                elif len(calculations) > 10:
+                    st.warning("Enter no more than 10 arithmetic expressions.")
+                else:
+                    with st.spinner("Running research, math, and code agents..."):
+                        result = api(
+                            "POST",
+                            f"/projects/{project_id}/agent-analysis",
+                            json={"code_sample": code_sample, "calculations": calculations},
+                            timeout=240,
+                        )
+                    if result:
+                        st.session_state[f"agent_analysis_{project_id}"] = result
+                        finish_analysis_action(project_id, "Project agents completed their analysis.")
+
+            agent_result = st.session_state.get(f"agent_analysis_{project_id}") or get_saved_agent_analysis(project_id)
+            if agent_result:
+                show_agent_results(agent_result)
             else:
-                with st.spinner("Running research, math, and code agents..."):
-                    result = api(
-                        "POST",
-                        f"/projects/{project_id}/agent-analysis",
-                        json={"code_sample": code_sample, "calculations": calculations},
-                        timeout=240,
-                    )
-                if result:
-                    st.session_state[f"agent_analysis_{project_id}"] = result
-                    finish_analysis_action(project_id, "Project agents completed their analysis.")
-
-        agent_result = st.session_state.get(f"agent_analysis_{project_id}") or get_saved_agent_analysis(project_id)
-        if agent_result:
-            show_agent_results(agent_result)
-        else:
-            st.info("No agent analysis has been saved yet. Submit a code sample and calculations above to run the agents.")
-
+                st.info("No agent analysis has been saved yet. Submit a code sample and calculations above to run the agents.")
 
 # --------------------------------------------------------------------------- #
 # REPORTS page
