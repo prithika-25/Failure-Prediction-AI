@@ -91,3 +91,12 @@ class FinancialPlanResponse(BaseModel):
     revenue_generation_ideas: List[str]
     project_expansion_opportunities: List[str]
     growth_recommendations: GrowthRecommendations
+
+class AgentChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=20000)
+
+
+class AgentChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=20000)
+    history: list[AgentChatTurn] = Field(default_factory=list, max_length=10)
