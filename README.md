@@ -92,7 +92,7 @@ python -m unittest tests.test_risk_service -v
 ```
 
 
-### My contribution (Preethi)
+### My contribution 
 
 - **SWOT analysis:** Gemini-generated strengths, weaknesses, opportunities and threats, grounded in the project and market data and validated before saving.
 - **Feasibility assessment:** a rule-based score (100 minus the overall risk score) with a level and an explanation.
@@ -105,3 +105,7 @@ python -m unittest tests.test_risk_service -v
 - The early warning model is trained on generated data, so its accuracy shows how well it reproduces the scoring rules, not how well it predicts real project outcomes. Retraining on real outcomes is the way to improve it.
 - Never commit `.env` or any API key.
 - Tables are created only when they don't exist. If you pull an update and see a "column does not exist" error, drop the affected table (or use a fresh database) and restart the app.
+
+## License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
